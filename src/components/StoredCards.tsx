@@ -2296,63 +2296,13 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
 
             {/* Export File Modal */}
             {showExportModal && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 1000,
-                    backdropFilter: 'blur(4px)'
-                }}>
-                    <div style={{
-                        backgroundColor: '#ffffff',
-                        borderRadius: '12px',
-                        padding: '24px',
-                        maxWidth: '400px',
-                        width: '90%',
-                        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-                        border: '1px solid #E5E7EB'
-                    }}>
-                        <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            marginBottom: '20px'
-                        }}>
-                            <h3 style={{
-                                margin: 0,
-                                fontSize: '18px',
-                                fontWeight: '600',
-                                color: '#111827',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px'
-                            }}>
-                                <FaDownload size={16} style={{ color: '#2563EB' }} />
-                                Export Cards
-                            </h3>
-                            <button
-                                onClick={() => setShowExportModal(false)}
-                                disabled={isExporting}
-                                style={{
-                                    backgroundColor: 'transparent',
-                                    border: 'none',
-                                    cursor: isExporting ? 'default' : 'pointer',
-                                    padding: '4px',
-                                    borderRadius: '4px',
-                                    color: '#6B7280',
-                                    opacity: isExporting ? 0.5 : 1
-                                }}
-                            >
-                                <FaTimes size={16} />
-                            </button>
-                        </div>
-
+                <Modal
+                    open
+                    onClose={() => { if (!isExporting) setShowExportModal(false); }}
+                    title="Export Cards"
+                    maxWidth={400}
+                >
+                    <div className="px-4 pb-4">
                         <div style={{ marginBottom: '20px' }}>
                             <p style={{
                                 margin: '0 0 16px 0',
@@ -2363,7 +2313,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
                                 Export {selectedCards.length > 0 ? selectedCards.length : filteredCards.length} {selectedCards.length > 0 ? 'selected' : 'visible'} cards to a file. Choose a filename or use the default.
                             </p>
 
-                            <label style={{
+                            <label htmlFor="vaulto-export-filename" style={{
                                 display: 'block',
                                 fontSize: '14px',
                                 fontWeight: '500',
@@ -2374,6 +2324,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
                             </label>
                             <div style={{ position: 'relative' }}>
                                 <input
+                                    id="vaulto-export-filename"
                                     type="text"
                                     value={exportFileName}
                                     onChange={(e) => setExportFileName(e.target.value)}
@@ -2520,7 +2471,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
                             </button>
                         </div>
                     </div>
-                </div>
+                </Modal>
             )}
 
             {/* Flip study preview — tap a card to view/learn it like in the mobile app */}

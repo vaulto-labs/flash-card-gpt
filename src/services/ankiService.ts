@@ -945,9 +945,12 @@ export interface AnkiImportedNote {
 // since imported notes land as ordinary front/back Vaulto cards, not full Anki renders.
 const stripAnkiFieldHtml = (value: string): string =>
     (value || '')
+        .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
         .replace(/\[sound:[^\]]*\]/gi, '')
         .replace(/\{\{c\d+::([^}:]*)(?:::[^}]*)?\}\}/gi, '$1')
         .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/?p\b[^>]*>/gi, '\n\n')
+        .replace(/<\/?(?:li|tr|h[1-6])\b[^>]*>/gi, '\n')
         .replace(/<\/?div[^>]*>/gi, '\n')
         .replace(/<\/?[^>]+>/g, '')
         .replace(/&nbsp;/gi, ' ')
@@ -1025,7 +1028,13 @@ export const fetchNotesInDeck = async (
         const rawNotes: any[] = Array.isArray(infoData.result) ? infoData.result : [];
         const notes: AnkiImportedNote[] = rawNotes
             .map((note): AnkiImportedNote => {
-                const fieldNames = Object.keys(note?.fields || {});
+                const fieldNames = Object.keys(note?.fields || {}).sort((a, b) => {
+                    const aOrder = note.fields[a]?.order;
+                    const bOrder = note.fields[b]?.order;
+                    // Older responses may omit ordinals; retain their original order.
+                    return Number.isInteger(aOrder) && Number.isInteger(bOrder)
+                        ? aOrder - bOrder : 0;
+                });
                 const frontField = fieldNames[0];
                 const backField = fieldNames[1];
                 return {

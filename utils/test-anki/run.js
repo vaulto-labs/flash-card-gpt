@@ -204,7 +204,24 @@ const reset = (handler) => {
         { noteId: 502, front: 'Tom & Sue showed resilience.', back: 'стойкость <сила>', tags: [] },
     ]);
 
-    console.log('Anki tests passed: duplicates, batches, media, TXT formatting, cloze and reverse import.');
+    reset((request) => {
+        if (request.action === 'findNotes') return { result: [503] };
+        if (request.action === 'notesInfo') return { result: [{
+            noteId: 503,
+            fields: {
+                Back: { order: 1, value: '<style>.card { color: red; }</style><p>First paragraph.</p><p>Second paragraph.</p><script>alert("hidden")</script>' },
+                Front: { order: 0, value: 'Question' },
+            },
+            tags: [],
+        }] };
+        return { result: null };
+    });
+    const formattedImport = await fetchNotesInDeck('http://127.0.0.1:8765', null, 'Formatted notes');
+    assert.equal(formattedImport.error, null);
+    assert.equal(formattedImport.notes[0].front, 'Question', 'field order must use Anki ordinals, not JSON property order');
+    assert.equal(formattedImport.notes[0].back, 'First paragraph.\n\nSecond paragraph.', 'plain-text import must preserve paragraphs and omit hidden code');
+
+    console.log('Anki tests passed: duplicates, batches, media, TXT formatting, cloze, reverse import, field order and formatted text.');
 })().catch((error) => {
     console.error(error);
     process.exitCode = 1;

@@ -34,3 +34,6 @@ secrets.*.js
 /build.zip
 /build-*.zip
 .codex
+
+# Local marketing research and test evidence
+/docs/competitive-tests-2026-10-25/

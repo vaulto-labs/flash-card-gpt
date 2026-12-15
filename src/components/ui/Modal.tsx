@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
 import { FaTimes } from 'react-icons/fa';
 
 interface ModalProps {
@@ -33,6 +33,7 @@ const Modal: React.FC<ModalProps> = ({
     maxWidth = 360,
 }) => {
     const sheetRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
     const restoreFocusRef = useRef<HTMLElement | null>(null);
     // Keep the latest onClose without making the keydown handler (and therefore the
     // focus effect) change identity on every parent render — otherwise the effect
@@ -108,6 +109,7 @@ const Modal: React.FC<ModalProps> = ({
                 ref={sheetRef}
                 role="dialog"
                 aria-modal="true"
+                aria-labelledby={title ? titleId : undefined}
                 style={{ maxWidth }}
                 className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-sheet bg-white shadow-sheet"
                 onClick={(e) => e.stopPropagation()}
@@ -116,7 +118,7 @@ const Modal: React.FC<ModalProps> = ({
                     <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
                         <div className="min-w-0">
                             {title && (
-                                <h2 className="m-0 truncate text-[15px] font-semibold text-gray-900">
+                                <h2 id={titleId} className="m-0 truncate text-[15px] font-semibold text-gray-900">
                                     {title}
                                 </h2>
                             )}

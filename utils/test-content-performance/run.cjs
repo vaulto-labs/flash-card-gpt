@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const bundle = fs.readFileSync(path.resolve(__dirname, '../../build/contentScript.bundle.js'), 'utf8');
 
-function page() {
+function page(blockText = 'Resilience means recovering after difficult times.') {
   const calls = { intervals: 0, frames: 0, observers: 0, network: 0, messages: 0, storageReads: 0, databaseChecks: 0, domQueries: 0, selectionReads: 0 };
   const timers = new Map();
   const listeners = new Map();
@@ -17,7 +17,7 @@ function page() {
   let timerId = 0;
   let messageListener;
   let selected = '';
-  const block = { nodeType: 1, tagName: 'P', textContent: 'Resilience means recovering after difficult times.', parentElement: null };
+  const block = { nodeType: 1, tagName: 'P', textContent: blockText, parentElement: null };
   const selection = {
     get isCollapsed() { return !selected; },
     rangeCount: 1,
@@ -94,5 +94,15 @@ async function main() {
   assert.equal(response.ok, true);
   for (const other of pages.slice(1)) assert.equal(other.calls.selectionReads, 0, 'other tabs do no selection work');
   console.log('PASS: selection message is deduplicated, requested selection still works, and 19 other pages remain untouched.');
+
+  const cited = page('A bank accepts deposits.[1] Lending activities follow.[2]');
+  cited.select('bank');
+  cited.listeners.get('mouseup')(); cited.flush();
+  assert.equal(cited.messages[0].sentence, 'A bank accepts deposits.');
+  const second = page('First sentence.[1][2] The bank lends money.');
+  second.select('bank');
+  second.listeners.get('mouseup')(); second.flush();
+  assert.equal(second.messages[0].sentence, 'The bank lends money.');
+  console.log('PASS: citation markers preserve sentence boundaries before and after a selection.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

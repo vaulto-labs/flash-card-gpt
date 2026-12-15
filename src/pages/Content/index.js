@@ -128,7 +128,9 @@ const readSelectionSentence = (selected) => {
     // A trailing space is what keeps "3.14" and "e.g." from reading as sentence ends, but
     // Chinese and Japanese put no space after 。！？ — demanding one there matched nothing
     // and handed over the whole paragraph. Full-width stops are unambiguous on their own.
-    const boundary = /[.!?]\s|[。！？]/g;
+    // Wikipedia puts citation markers between punctuation and the following space.
+    // Keep them inside the boundary so the next sentence starts after the citation.
+    const boundary = /[.!?](?:\[\d+\])*\s|[。！？]/g;
     let start = 0;
     let end = block.length;
     let match;

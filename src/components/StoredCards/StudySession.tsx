@@ -42,7 +42,9 @@ const StudySession: React.FC<StudySessionProps> = ({ cards, deckName, onClose, o
     const intervalPreviews = useMemo(() => {
         const state = card?.srsState ?? createInitialSrsState();
         return {
-            again: getIntervalPreview(state, 'again'),
+            // This queue repeats Again cards immediately at its end. The persisted
+            // 10-minute schedule applies if the user leaves before that repeat.
+            again: 'This session',
             hard: getIntervalPreview(state, 'hard'),
             good: getIntervalPreview(state, 'good'),
             easy: getIntervalPreview(state, 'easy'),
