@@ -19,6 +19,7 @@
     "dev:css": "tailwindcss -w -i ./styles/tailwind.css -o src/assets/styles/tailwind.css",
     "build:css": "tailwindcss -m -i ./styles/tailwind.css -o src/assets/styles/tailwind.css --minify",
     "store-shots": "node scripts/store-shots",
+    "cws": "node scripts/cws/cws.mjs",
     "prettier": "prettier --write '**/*.{js,jsx,ts,tsx,json,css,scss,md}'",
     "watch:storybook": "start-storybook -p 6006",
     "storybook": "concurrently \"npm:watch:storybook\" \"npm:dev:css\"",
