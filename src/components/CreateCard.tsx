@@ -11,6 +11,7 @@ import { setMode, setTranslateToLanguage } from "../store/actions/settings";
 import { Modes } from "../constants";
 import DeckSelector from "./CreateCard/DeckSelector";
 import LanguagePairBar from "./CreateCard/LanguagePairBar";
+import { findInputProblem, inputProblemMessage } from "../services/quickStart";
 import DeckDestination from "./CreateCard/DeckDestination";
 import RegenerateControl from "./CreateCard/RegenerateControl";
 import GenerationChips from "./CreateCard/GenerationChips";
@@ -2095,6 +2096,14 @@ const CreateCard: React.FC<CreateCardProps> = () => {
         }
         // A result belongs only to the exact live composer submission that requested it.
         if (!ready) return;
+
+        // Same guard as free cards: "down → down" teaches nothing and still costs a request.
+        const inputProblem = findInputProblem(currentText,
+            isAutoDetectLanguage ? detectedLanguageForSubmit : sourceLanguage, null, translateToLanguage);
+        if (inputProblem) {
+            showError(inputProblemMessage(inputProblem, translateToLanguage));
+            return;
+        }
 
         criticalApiErrorRef.current = false;
 
