@@ -7,8 +7,8 @@ import { useTabAware } from './TabAwareProvider';
 import { findLanguage } from '../data/languages';
 import { detectLanguageOffline } from '../services/languageDetection';
 import {
-    QuickState, TrialError, TrialStatus, createTrialAudio, createTrialCard, getTrialStatus, loadQuickState,
-    saveQuickState, trialErrorMessage,
+    QuickState, TrialError, TrialStatus, createTrialAudio, createTrialCard, findInputProblem, getTrialStatus,
+    inputProblemMessage, loadQuickState, saveQuickState, trialErrorMessage,
 } from '../services/quickStart';
 import { consumePendingSelection, subscribeToPendingSelection } from '../services/pendingSelection';
 import {
@@ -166,10 +166,16 @@ const QuickStart: React.FC = () => {
 
     const detected = state.source ? null : (state.detected || detectLanguageOffline(state.text, state.pageLanguage));
     const exhausted = Boolean(status?.available && status.remaining === 0);
-    const canCreate = !busy && !waitingToRetry && state.text.trim() !== '' && status?.available === true && !exhausted;
+    // A certain problem blocks Create; a guess from the page language only warns, because
+    // a Spanish word can be selected on an English page.
+    const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target);
+    const blockingProblem = inputProblem && (inputProblem.kind === 'not_vocabulary' || inputProblem.certain);
+    const canCreate = !busy && !waitingToRetry && state.text.trim() !== '' && status?.available === true && !exhausted
+        && !blockingProblem;
 
     const generate = async () => {
-        if (busyRef.current || waitingToRetry || !stateRef.current.text.trim() || status?.available !== true || exhausted) return;
+        if (busyRef.current || waitingToRetry || !stateRef.current.text.trim() || status?.available !== true || exhausted
+            || blockingProblem) return;
         busyRef.current = true;
         cancelledRef.current = false;
         const controller = new AbortController();
@@ -200,7 +206,11 @@ const QuickStart: React.FC = () => {
             setStatus((prev) => ({ ...prev, available: true, remaining: result.remaining, limit: prev?.limit || result.remaining }));
         } catch (e) {
             if (cancelledRef.current) return;
-            setError(trialErrorMessage(e));
+            setError(trialErrorMessage(e, target));
+            if (e instanceof TrialError && e.code === 'same_language' && e.sourceLanguage) {
+                // Show the language the server found, so the bar explains the message.
+                update({ detected: e.sourceLanguage });
+            }
             if (e instanceof TrialError && e.retryAfter > 0) setRetrySeconds(e.retryAfter);
             if (e instanceof TrialError && e.remaining !== null) {
                 const remaining = e.remaining;
@@ -414,8 +424,13 @@ const QuickStart: React.FC = () => {
                         isDetecting={false}
                         onSourceChange={(code) => update({ source: code, detected: null })}
                         targetCode={target}
-                        onTargetChange={(code) => dispatch(setTranslateToLanguage(code))}
+                        onTargetChange={(code) => { dispatch(setTranslateToLanguage(code)); setError(''); }}
                     />
+                    {inputProblem && !busy && !error && (
+                        <p role="status" className="m-0 mt-1.5 rounded-card border border-warn-border bg-warn-subtle px-3 py-2 text-xs leading-snug text-warn-strong">
+                            {inputProblemMessage(inputProblem, target)}
+                        </p>
+                    )}
                     </div>
 
                     {busy ? (

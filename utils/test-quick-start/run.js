@@ -21,7 +21,7 @@ global.localStorage = {
 const { getDefaultTranslationLanguage } = require('../../src/data/languages.ts');
 const { settingsReducer } = require('../../src/store/reducers/settings.ts');
 const { hydrateSettings } = require('../../src/store/actions/settings.ts');
-const { createTrialAudio, createTrialCard, getTrialStatus, TrialError, trialErrorMessage, loadQuickState, saveQuickState, emptyQuickState } = require('../../src/services/quickStart.ts');
+const { createTrialAudio, createTrialCard, getTrialStatus, TrialError, trialErrorMessage, loadQuickState, saveQuickState, emptyQuickState, findInputProblem, inputProblemMessage } = require('../../src/services/quickStart.ts');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { Provider } = require('react-redux');
@@ -208,6 +208,47 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
       return response(validCard);
     };
     await createTrialCard(endpoint, request);
+    // "down → down": translating a language into itself teaches nothing.
+    assert.deepEqual(findInputProblem('down', 'en', null, 'en'), { kind: 'same_language', language: 'en', certain: true });
+    assert.deepEqual(findInputProblem('down', 'en-US', null, 'en'), { kind: 'same_language', language: 'en-US', certain: true });
+    assert.deepEqual(findInputProblem('down', null, 'en-GB', 'en'), { kind: 'same_language', language: 'en-GB', certain: false });
+    assert.equal(findInputProblem('down', null, null, 'en'), null, 'unknown language must not block');
+    assert.equal(findInputProblem('sobremesa', 'es', 'en', 'en'), null, 'an explicit source wins over the page language');
+    assert.equal(findInputProblem('', 'en', null, 'en'), null);
+    for (const junk of ['https://www.youtube.com/watch?v=8vwK1NTz8Gk', 'www.example.com/a', 'Beatmung ZNA Weiterbildung pdf.pdf', 'scan.JPG']) {
+      assert.deepEqual(findInputProblem(junk, null, null, 'ru'), { kind: 'not_vocabulary' }, junk);
+    }
+    for (const word of ['Send me the pdf.', 'e.g.', 'AnkiConnect', 'Mr. Smith']) {
+      assert.equal(findInputProblem(word, null, null, 'ru'), null, word);
+    }
+    assert.match(inputProblemMessage({ kind: 'same_language', language: 'en', certain: true }, 'en'), /English, and you translate into English/);
+    assert.match(inputProblemMessage({ kind: 'same_language', language: 'en', certain: false }, 'en'), /If English is not your own language/);
+
+    let sameLanguageRequest;
+    global.fetch = async (_url, options) => {
+      sameLanguageRequest = JSON.parse(options.body);
+      return response({ detail: { code: 'same_language', source_language: 'en', remaining: 7, allowance_refunded: true } }, 422);
+    };
+    await assert.rejects(createTrialCard(endpoint, { text: 'down', source: null, target: 'en' }), (error) => {
+      assert.equal(error.code, 'same_language');
+      assert.equal(error.sourceLanguage, 'en');
+      assert.equal(error.remaining, 7, 'the refund must be visible at once');
+      const message = trialErrorMessage(error, 'en');
+      assert.match(message, /English → English/);
+      assert.match(message, /did not use a free card/);
+      return error instanceof TrialError;
+    });
+    global.fetch = async (_url, options) => {
+      assert.notEqual(JSON.parse(options.body).request_id, sameLanguageRequest.request_id,
+        'a refused request must not keep its id');
+      return response(validCard);
+    };
+    await createTrialCard(endpoint, { text: 'down', source: null, target: 'en' });
+    global.fetch = async () => response({ detail: { code: 'not_vocabulary', allowance_refunded: true } }, 422);
+    await assert.rejects(createTrialCard(endpoint, request), (error) => {
+      assert.match(trialErrorMessage(error), /link or a file name/);
+      return error instanceof TrialError && error.code === 'not_vocabulary';
+    });
     const wholeExample = 'a'.repeat(350);
     global.fetch = async (_url, options) => {
       assert.equal(JSON.parse(options.body).text, wholeExample, 'speech must never silently truncate an example');
@@ -215,7 +256,7 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
     };
     assert.equal(await createTrialAudio(endpoint, wholeExample), 'data:audio/wav;base64,QA');
     await assert.rejects(createTrialAudio(endpoint, 'a'.repeat(601)), /600/);
-    console.log('PASS: navigation, languages, deadlines, abort/retry credits, legacy server compatibility, image capability, image persistence and graceful failure');
+    console.log('PASS: navigation, languages, deadlines, abort/retry credits, legacy server compatibility, image capability, image persistence, same-language and non-vocabulary refusals and graceful failure');
   } finally {
     global.fetch = originalFetch;
     global.setTimeout = originalSetTimeout;

@@ -1,5 +1,6 @@
 import { Modes } from '../constants';
 import { StoredCard } from '../store/reducers/cards';
+import { findLanguage } from '../data/languages';
 
 // Imported only by extension pages, never by a content script.
 const STATE_KEY = 'vaulto_quick_start_v2';
@@ -85,7 +86,9 @@ export interface TrialStatus { available: boolean; remaining: number; limit: num
 export class TrialError extends Error {
     /** `detail` names the server and what it answered, for the error strip and the console. */
     constructor(public code: string, public detail: string, public retryAfter = 0,
-                public remaining: number | null = null, public allowanceRefunded = false) {
+                public remaining: number | null = null, public allowanceRefunded = false,
+                /** For `same_language`: the language the server found the text to be in. */
+                public sourceLanguage: string | null = null) {
         super(`${code}: ${detail}`);
         // The ES5 build drops the subclass prototype when extending Error; without this
         // `instanceof TrialError` is always false.
@@ -140,7 +143,8 @@ async function trialFetch(baseUrl: string, path: string, init: RequestInit = {},
             ? data.detail.remaining : null;
         throw new TrialError(code, detail,
             Number.isFinite(retryAfter) ? Math.min(86400, Math.max(0, Math.ceil(retryAfter))) : 0,
-            remaining, data?.detail?.allowance_refunded === true);
+            remaining, data?.detail?.allowance_refunded === true,
+            typeof data?.detail?.source_language === 'string' ? data.detail.source_language : null);
     }
     return data;
 }
@@ -242,14 +246,53 @@ export async function createTrialCard(baseUrl: string, request: TrialRequest, si
     } catch (error) {
         // A timeout may have completed on the server. Keep the id until a definite
         // failure comes back, so Retry never spends a second credit on a lost response.
-        if (error instanceof TrialError && ['generation_failed', 'request_conflict', 'bad_response'].includes(error.code)) {
+        if (error instanceof TrialError && ['generation_failed', 'request_conflict', 'bad_response', 'same_language', 'not_vocabulary'].includes(error.code)) {
             localStorage.removeItem(REQUEST_KEY);
         }
         throw error;
     }
 }
 
-export const trialErrorMessage = (error: unknown): string => {
+const baseLanguage = (code: string | null | undefined): string => (code || '').toLowerCase().split('-')[0];
+const languageName = (code: string | null | undefined): string =>
+    findLanguage(baseLanguage(code))?.englishName ?? findLanguage(code)?.englishName ?? (code || 'this language');
+
+// A link or a file name is not vocabulary; a card for it only spends a free attempt.
+const URL_TEXT = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i;
+const FILE_NAME_TEXT = /\S\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|json|zip|rar|7z|png|jpe?g|gif|webp|svg|mp[34]|wav|mov|html?)$/i;
+
+export type InputProblem =
+    | { kind: 'not_vocabulary' }
+    /** `certain`: the learner chose the text's language; otherwise it is a guess. */
+    | { kind: 'same_language'; language: string; certain: boolean };
+
+/**
+ * What is wrong with a request before it is sent. Translating English into English gave
+ * cards like "down → down" that teach nothing, and still used a free card.
+ */
+export const findInputProblem = (text: string, source: string | null, guessed: string | null,
+                                 target: string): InputProblem | null => {
+    const clean = text.trim().replace(/\s+/g, ' ');
+    if (!clean) return null;
+    if (URL_TEXT.test(clean) || FILE_NAME_TEXT.test(clean)) return { kind: 'not_vocabulary' };
+    const language = source || guessed;
+    if (language && baseLanguage(language) === baseLanguage(target)) {
+        return { kind: 'same_language', language, certain: Boolean(source) };
+    }
+    return null;
+};
+
+export const inputProblemMessage = (problem: InputProblem, target: string): string => {
+    if (problem.kind === 'not_vocabulary') {
+        return 'This looks like a link or a file name, not a word to learn. Select a word or phrase instead.';
+    }
+    const name = languageName(problem.language);
+    return problem.certain
+        ? `Your text is in ${name}, and you translate into ${languageName(target)} too. Choose your own language on the right of the bar above.`
+        : `This page looks ${name}, and you translate into ${languageName(target)}. If ${name} is not your own language, choose yours on the right of the bar above.`;
+};
+
+export const trialErrorMessage = (error: unknown, target?: string): string => {
     if (!(error instanceof TrialError)) {
         return `Card creation failed before any request was sent: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -270,6 +313,15 @@ export const trialErrorMessage = (error: unknown): string => {
                 : 'Could not create this card. Your text is kept; please try again.';
         case 'trial_unavailable':
             return `Free card creation is switched off on the server (${error.detail}).`;
+        case 'same_language': {
+            const name = languageName(error.sourceLanguage || target);
+            return `“${name} → ${languageName(target || error.sourceLanguage)}” would only repeat your text. `
+                + 'Choose the language you want the translation in, on the right of the bar above. '
+                + 'This try did not use a free card.';
+        }
+        case 'not_vocabulary':
+            return 'This looks like a link or a file name, not a word to learn. Select a word or phrase instead. '
+                + 'This try did not use a free card.';
         default:
             return `Could not get a card from Vaulto (${error.detail}). Your text is kept.`;
     }
