@@ -102,7 +102,7 @@ const formatRelativeDate = (value: Date | string | number): string => {
     if (Number.isNaN(time)) return '';
     const diff = time - Date.now();
     const abs = Math.abs(diff);
-    const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
+    const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
     for (const [limit, divisor, unit] of RELATIVE_UNITS) {
         if (abs < limit) return formatter.format(Math.round(diff / divisor), unit);
     }
@@ -2310,7 +2310,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
                                 color: '#6B7280',
                                 lineHeight: '1.5'
                             }}>
-                                Export {selectedCards.length > 0 ? selectedCards.length : filteredCards.length} {selectedCards.length > 0 ? 'selected' : 'visible'} cards to a file. Choose a filename or use the default.
+                                Export {selectedCards.length > 0 ? selectedCards.length : filteredCards.length} {selectedCards.length > 0 ? 'selected' : 'visible'} {(selectedCards.length || filteredCards.length) === 1 ? 'card' : 'cards'} to a file. Choose a filename or use the default.
                             </p>
 
                             <label htmlFor="vaulto-export-filename" style={{

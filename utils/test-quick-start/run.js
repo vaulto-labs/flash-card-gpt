@@ -122,6 +122,19 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
     assert.equal(retryInput.request_id, cancelledInput.request_id, 'retry after cancellation must reuse the server request');
     assert.equal(retried.card.translation, 'стойкость');
 
+    let incompleteId;
+    global.fetch = async (_url, options) => {
+      incompleteId = JSON.parse(options.body).request_id;
+      return response({ remaining: 18, card: {} });
+    };
+    const interrupted = { ...request, text: 'lighthouse' };
+    await assert.rejects(createTrialCard(endpoint, interrupted), e => e.code === 'bad_response');
+    global.fetch = async (_url, options) => {
+      assert.equal(JSON.parse(options.body).request_id, incompleteId, 'lost card payload must not cost another credit');
+      return response(validCard);
+    };
+    await createTrialCard(endpoint, interrupted);
+
     const image = 'data:image/jpeg;base64,/9j/2Q==';
     global.fetch = async (_url, options) => {
       assert.equal(JSON.parse(options.body).include_image, true);
@@ -132,6 +145,21 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
     assert.equal(illustrated.imageNotice, 'Pronunciation audio is unavailable for this card.');
     assert.equal(timeouts.at(-1), 165000);
     saveQuickState({ ...emptyQuickState(), step: 'result', draft: illustrated.card, includeImage: false });
+    const review = {
+      id: crypto.randomUUID(), cardId: illustrated.card.id, reviewedAt: new Date().toISOString(),
+      grade: 'easy', responseTimeMs: 500,
+    };
+    const originalDraft = loadQuickState();
+    saveQuickState({ ...originalDraft, step: 'review', saved: true, pendingReview: review });
+    const resumed = loadQuickState().pendingReview;
+    assert.deepEqual(resumed, review);
+    const { appendReviewLog } = require('../../src/services/reviewLog.ts');
+    global.window = { localStorage: global.localStorage };
+    await appendReviewLog(review, review.id);
+    const replayed = await appendReviewLog(resumed, resumed.id);
+    assert.equal(replayed.logs.filter(log => log.id === review.id).length, 1);
+    delete global.window;
+    saveQuickState(originalDraft);
     const restored = loadQuickState();
     assert.equal(restored.draft.image, image, 'an image must survive closing and reopening the panel');
     assert.equal(restored.includeImage, false);
@@ -209,6 +237,9 @@ const response = (body, status = 200) => new Response(JSON.stringify(body), { st
     };
     await createTrialCard(endpoint, request);
     // "down → down": translating a language into itself teaches nothing.
+    assert.equal(findInputProblem('down', null, 'fr', 'en', 'en-US').certain, true);
+    assert.equal(findInputProblem('down', null, 'en', 'es', 'en-US'), null);
+    assert.equal(findInputProblem('Gift', 'de', 'en', 'en', 'en'), null);
     assert.deepEqual(findInputProblem('down', 'en', null, 'en'), { kind: 'same_language', language: 'en', certain: true });
     assert.deepEqual(findInputProblem('down', 'en-US', null, 'en'), { kind: 'same_language', language: 'en-US', certain: true });
     assert.deepEqual(findInputProblem('down', null, 'en-GB', 'en'), { kind: 'same_language', language: 'en-GB', certain: false });

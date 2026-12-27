@@ -445,6 +445,18 @@ const flushPendingGlobalPersistence = (): Promise<void> => {
     return queueGlobalPersistenceBatch(drainPendingGlobalPersistence());
 };
 
+// The panel can disappear immediately after Save. Drain the debounce queue and
+// verify the write before reporting success (legacy fallbacks can swallow errors).
+export const confirmCardSaved = async (expected: StoredCard): Promise<void> => {
+    await flushPendingGlobalPersistence();
+    const cards: StoredCard[] = JSON.parse(await readExtensionStorage(LOCAL_STORAGE_KEY) || '[]');
+    const saved = cards.find(card => card.id === expected.id);
+    if (!saved || saved.text !== expected.text || saved.translation !== expected.translation
+        || saved.srsState?.srs_last_review_at !== expected.srsState?.srs_last_review_at) {
+        throw new Error('Card write was not confirmed');
+    }
+};
+
 const flushPendingTabPersistence = () => {
     if (tabPersistTimer !== null) {
         clearTimeout(tabPersistTimer);

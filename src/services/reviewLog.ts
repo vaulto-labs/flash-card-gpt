@@ -114,10 +114,13 @@ const newLogId = (): string => {
 };
 
 export const appendReviewLog = async (
-    entry: Omit<ReviewLogEntry, 'id'>
+    entry: Omit<ReviewLogEntry, 'id'>,
+    id = newLogId(),
 ): Promise<{ entry: ReviewLogEntry; logs: ReviewLogEntry[] }> => {
     const logs = await loadReviewLogs();
-    const created: ReviewLogEntry = { ...entry, id: newLogId(), pendingSync: true };
+    const existing = logs.find(log => log.id === id);
+    if (existing) return { entry: existing, logs };
+    const created: ReviewLogEntry = { ...entry, id, pendingSync: true };
     const next = [...logs, created];
     const trimmed = next.length > MAX_LOGS ? next.slice(next.length - MAX_LOGS) : next;
     await writeRaw(JSON.stringify(trimmed));

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { FaCheck, FaKey, FaMagic, FaImage, FaVolumeUp } from 'react-icons/fa';
+import { confirmCardSaved } from '../store/middleware/cardsLocalStorage';
 import { RootState } from '../store';
 import { setTranslateToLanguage } from '../store/actions/settings';
 import { useTabAware } from './TabAwareProvider';
@@ -66,6 +67,8 @@ const QuickStart: React.FC = () => {
     const requestRef = useRef<AbortController | null>(null);
     const [error, setError] = useState('');
     const [retrySeconds, setRetrySeconds] = useState(0);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
     const [editing, setEditing] = useState(false);
     // A generated draft is a preview: show what was created, including its image.
     // The first review still starts on the question side after Save.
@@ -74,6 +77,7 @@ const QuickStart: React.FC = () => {
 
     const update = (patch: Partial<QuickState>) => {
         const next = { ...stateRef.current, ...patch };
+        if (next.step !== 'review') next.pendingReview = undefined;
         stateRef.current = next;
         setState(next);
         try { saveQuickState(next); } catch { /* the in-memory copy still carries the draft */ }
@@ -168,7 +172,7 @@ const QuickStart: React.FC = () => {
     const exhausted = Boolean(status?.available && status.remaining === 0);
     // A certain problem blocks Create; a guess from the page language only warns, because
     // a Spanish word can be selected on an English page.
-    const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target);
+    const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target, state.detected);
     const blockingProblem = inputProblem && (inputProblem.kind === 'not_vocabulary' || inputProblem.certain);
     const canCreate = !busy && !waitingToRetry && state.text.trim() !== '' && status?.available === true && !exhausted
         && !blockingProblem;
@@ -209,7 +213,7 @@ const QuickStart: React.FC = () => {
             setError(trialErrorMessage(e, target));
             if (e instanceof TrialError && e.code === 'same_language' && e.sourceLanguage) {
                 // Show the language the server found, so the bar explains the message.
-                update({ detected: e.sourceLanguage });
+                update({ source: null, detected: e.sourceLanguage });
             }
             if (e instanceof TrialError && e.retryAfter > 0) setRetrySeconds(e.retryAfter);
             if (e instanceof TrialError && e.remaining !== null) {
@@ -254,15 +258,26 @@ const QuickStart: React.FC = () => {
         }
     };
 
-    const save = () => {
+    const save = async () => {
         const draft = stateRef.current.draft;
-        if (!draft) return;
-        const card = { ...draft, deckId: deckId || undefined };
-        tab.saveCardToStorage(card);
-        update({ draft: card, saved: true, step: 'review' });
-        setEditing(false);
-        setFlipped(false);
-        shownAt.current = Date.now();
+        if (!draft || busyRef.current || !draft.text.trim() || !draft.translation?.trim()) return;
+        busyRef.current = true;
+        setSaving(true);
+        setSaveError('');
+        try {
+            const card = { ...draft, deckId: deckId || undefined };
+            tab.saveCardToStorage(card);
+            await confirmCardSaved(card);
+            update({ draft: card, saved: true, step: 'review' });
+            setEditing(false);
+            setFlipped(false);
+            shownAt.current = Date.now();
+        } catch {
+            setSaveError('Could not confirm the save. Your draft is here. Please try again.');
+        } finally {
+            busyRef.current = false;
+            setSaving(false);
+        }
     };
 
     const intervalPreviews = useMemo(() => {
@@ -279,20 +294,38 @@ const QuickStart: React.FC = () => {
         const draft = stateRef.current.draft;
         if (!draft || busyRef.current) return;
         busyRef.current = true;
+        setSaving(true);
+        setSaveError('');
         try {
-            const card = { ...draft, srsState: applyReview(draft.srsState ?? createInitialSrsState(), grade) };
-            tab.updateStoredCard(card);
-            await appendReviewLog({
-                cardId: card.id, grade, reviewedAt: new Date().toISOString(),
-                responseTimeMs: Date.now() - shownAt.current,
-            });
-            update({ draft: card, step: 'done' });
+            // A reload can interrupt either async write. Replay the same grade,
+            // timestamp and log ID from the original draft, never a second interval.
+            const review = stateRef.current.pendingReview ?? {
+                id: crypto.randomUUID(), cardId: draft.id, grade,
+                reviewedAt: new Date().toISOString(), responseTimeMs: Date.now() - shownAt.current,
+            };
+            update({ pendingReview: review });
+            const srsState = applyReview(draft.srsState ?? createInitialSrsState(), review.grade, new Date(review.reviewedAt));
+            const current = tab.storedCards.find(item => item.id === draft.id) ?? draft;
+            const card = { ...current, srsState };
+            if (current.srsState?.srs_last_review_at !== review.reviewedAt) tab.updateStoredCard(card);
+            await confirmCardSaved(card);
+            await appendReviewLog(review, review.id);
+            update({ draft: card, step: 'done', pendingReview: undefined });
         } catch {
-            setError('Could not save the review. Please try again.');
+            setSaveError('Could not save the review. Please try again.');
         } finally {
             busyRef.current = false;
+            setSaving(false);
         }
     };
+
+    const resumed = useRef(false);
+    useEffect(() => {
+        if (resumed.current || !state.pendingReview || state.step !== 'review' || busyRef.current) return;
+        if (!tab.storedCards.some(card => card.id === state.pendingReview?.cardId)) return;
+        resumed.current = true;
+        void rate(state.pendingReview.grade);
+    }, [state.pendingReview, state.step, tab.storedCards]);
 
     // Example speech is made when the speaker is pressed and kept with the draft; a card
     // already saved is updated in place so the voice survives into the library.
@@ -422,10 +455,24 @@ const QuickStart: React.FC = () => {
                         sourceCode={state.source}
                         detectedCode={detected}
                         isDetecting={false}
-                        onSourceChange={(code) => update({ source: code, detected: null })}
+                        onSourceChange={(code) => { if (!busy) { update({ source: code, detected: null }); setError(''); } }}
                         targetCode={target}
-                        onTargetChange={(code) => { dispatch(setTranslateToLanguage(code)); setError(''); }}
+                        onTargetChange={(code) => { if (busy) return; dispatch(setTranslateToLanguage(code)); setError(''); }}
                     />
+                    {!busy && inputProblem?.kind === 'same_language' && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                            Translate into
+                            {Array.from(new Set([...navigator.languages.map(lang => lang.split('-')[0]), 'en', 'es', 'fr']))
+                                .filter(code => code !== target.split('-')[0] && findLanguage(code))
+                                .slice(0, 3).map(code => (
+                                    <button key={code} type="button"
+                                        className="rounded-full border border-accent-border px-3 py-2 text-accent"
+                                        onClick={() => { dispatch(setTranslateToLanguage(code)); setError(''); }}>
+                                        {findLanguage(code)?.name}
+                                    </button>
+                                ))}
+                        </div>
+                    )}
                     {inputProblem && !busy && !error && (
                         <p role="status" className="m-0 mt-1.5 rounded-card border border-warn-border bg-warn-subtle px-3 py-2 text-xs leading-snug text-warn-strong">
                             {inputProblemMessage(inputProblem, target)}
@@ -448,11 +495,14 @@ const QuickStart: React.FC = () => {
                             compact
                             autoFocus
                             value={state.text}
-                            onChange={(value) => update({
-                                text: value.slice(0, MAX_TEXT), detected: null,
-                                // Typing over a selection breaks its link to the page sentence.
-                                ...(value.trim() !== stateRef.current.text.trim() ? NO_ORIGIN : {}),
-                            })}
+                            onChange={(value) => {
+                                if (status?.available) setError('');
+                                update({
+                                    text: value.slice(0, MAX_TEXT), detected: null,
+                                    // Typing over a selection breaks its link to the page sentence.
+                                    ...(value.trim() !== stateRef.current.text.trim() ? NO_ORIGIN : {}),
+                                });
+                            }}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void generate(); }
                             }}
@@ -533,6 +583,8 @@ const QuickStart: React.FC = () => {
                 <Modal
                     open
                     onClose={() => {
+                        if (busyRef.current) return;
+                        setSaveError('');
                         // Closing keeps the draft; the composer shows a way back to it.
                         if (state.step === 'review') update({ step: 'done' });
                         else { setEditing(false); update({ step: 'compose' }); }
@@ -542,7 +594,9 @@ const QuickStart: React.FC = () => {
                         ? 'Tap the card, then say how well you remembered'
                         : `${findLanguage(state.detected)?.name ?? 'Detected'} → ${findLanguage(target)?.name ?? target}`}
                     maxWidth={360}
-                    footer={state.step === 'review' ? (
+                    footer={saving ? <p role="status">Saving…</p> : state.pendingReview ? (
+                        <Button fullWidth onClick={() => void rate(state.pendingReview!.grade)}>Retry saving review</Button>
+                    ) : state.step === 'review' ? (
                         <div className="flex min-h-[74px] flex-col justify-end">
                             {flipped ? (
                                 <RatingButtons onRate={(grade) => void rate(grade)} intervalPreviews={intervalPreviews} />
@@ -558,7 +612,7 @@ const QuickStart: React.FC = () => {
                                 <Button fullWidth onClick={() => setEditing((value) => !value)}>
                                     {editing ? 'Done editing' : 'Edit'}
                                 </Button>
-                                <Button variant="primary" fullWidth onClick={save} disabled={!draft.translation?.trim()}>
+                                <Button variant="primary" fullWidth onClick={save} disabled={!draft.text.trim() || !draft.translation?.trim()}>
                                     Save card
                                 </Button>
                             </div>
@@ -572,6 +626,7 @@ const QuickStart: React.FC = () => {
                         </div>
                     )}
                 >
+                    {saveError && <p role="alert" className="mx-3 text-sm text-warn-strong">{saveError}</p>}
                     {state.step === 'result' && state.imageNotice && (
                         <p role="status" className="mx-3 mt-3 mb-0 rounded-card border border-warn-border bg-warn-subtle px-3 py-2 text-xs text-warn-strong">
                             {state.imageNotice}
@@ -580,7 +635,7 @@ const QuickStart: React.FC = () => {
                     <StudyCard
                         card={draft}
                         resetKey={`${draft.id}-${state.step}`}
-                        editable={state.step === 'result' && editing}
+                        editable={!saving && state.step === 'result' && editing}
                         flipped={flipped}
                         onFlippedChange={setFlipped}
                         onWordChange={(value) => update({ draft: { ...draft, text: value, front: value } })}

@@ -201,6 +201,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 let selectionTimer = null;
 let lastSentSelection = '';
 
+// Deduplicate only while the same selection is active. The panel may have been
+// cleared or closed since the previous selection, even on the same sentence.
+document.addEventListener('selectionchange', () => {
+  if (window.getSelection()?.isCollapsed) lastSentSelection = '';
+});
+
 // Keyed on what we would actually send, not on the word alone. Selecting "bank" in a
 // sentence about money and then "bank" in one about a river is two different cards, and
 // comparing the text by itself swallowed the second one — the panel kept the first

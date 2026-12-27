@@ -1,3 +1,4 @@
+import type { ReviewLogEntry } from './reviewLog';
 import { Modes } from '../constants';
 import { StoredCard } from '../store/reducers/cards';
 import { findLanguage } from '../data/languages';
@@ -11,6 +12,7 @@ export type QuickStep = 'compose' | 'result' | 'review' | 'done';
 
 export interface QuickState {
     step: QuickStep;
+    pendingReview?: ReviewLogEntry;
     text: string;
     /** The sentence the text was selected from, and the page's declared language. */
     sentence: string;
@@ -59,6 +61,10 @@ export function loadQuickState(): QuickState {
             detected: typeof value.detected === 'string' ? value.detected : null,
             draft,
             saved: Boolean(value.saved && draft),
+            pendingReview: value.step === 'review' && draft && value.pendingReview?.cardId === draft.id
+                && typeof value.pendingReview.id === 'string'
+                && ['again', 'hard', 'good', 'easy'].includes(value.pendingReview.grade)
+                && Number.isFinite(Date.parse(value.pendingReview.reviewedAt)) ? value.pendingReview : undefined,
             includeImage: value.includeImage !== false,
             imageNotice: typeof value.imageNotice === 'string' ? value.imageNotice : '',
         };
@@ -137,7 +143,7 @@ async function trialFetch(baseUrl: string, path: string, init: RequestInit = {},
     if (!response.ok || !data || typeof data !== 'object') {
         const code = data?.detail?.code || (response.status === 429 ? 'trial_busy' : 'http_error');
         const detail = `${host} answered ${response.status}${data?.detail?.code ? ` ${data.detail.code}` : ''}`;
-        console.warn(`[Vaulto trial] ${url}: ${detail}`, raw.slice(0, 200));
+        console.warn(`[Vaulto trial] ${url}: ${detail}`);
         const retryAfter = Number(response.headers?.get('Retry-After') || 0);
         const remaining = Number.isInteger(data?.detail?.remaining) && data.detail.remaining >= 0
             ? data.detail.remaining : null;
@@ -214,7 +220,7 @@ export async function createTrialCard(baseUrl: string, request: TrialRequest, si
             : [];
         if (![card.translation, card.source_language].every(isText) || examples.length === 0
             || !Number.isInteger(data.remaining)) {
-            console.warn('[Vaulto trial] incomplete card payload', data);
+            console.warn('[Vaulto trial] incomplete card payload');
             throw new TrialError('bad_response', `${hostOf(baseUrl)} returned an incomplete card`);
         }
         const image = typeof card.image === 'string' && card.image.length <= 1200030
@@ -246,8 +252,9 @@ export async function createTrialCard(baseUrl: string, request: TrialRequest, si
     } catch (error) {
         // A timeout may have completed on the server. Keep the id until a definite
         // failure comes back, so Retry never spends a second credit on a lost response.
-        if (error instanceof TrialError && ['generation_failed', 'request_conflict', 'bad_response', 'same_language', 'not_vocabulary'].includes(error.code)) {
-            localStorage.removeItem(REQUEST_KEY);
+        if (error instanceof TrialError && ['generation_failed', 'request_conflict', 'same_language', 'not_vocabulary'].includes(error.code)) {
+            // A late failure in one panel must not erase a newer panel's retry token.
+            if (localStorage.getItem(REQUEST_KEY) === JSON.stringify(pending)) localStorage.removeItem(REQUEST_KEY);
         }
         throw error;
     }
@@ -263,7 +270,7 @@ const FILE_NAME_TEXT = /\S\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|txt|csv|json|zip|ra
 
 export type InputProblem =
     | { kind: 'not_vocabulary' }
-    /** `certain`: the learner chose the text's language; otherwise it is a guess. */
+    /** `certain`: the learner or server identified the language; otherwise it is a guess. */
     | { kind: 'same_language'; language: string; certain: boolean };
 
 /**
@@ -271,13 +278,13 @@ export type InputProblem =
  * cards like "down → down" that teach nothing, and still used a free card.
  */
 export const findInputProblem = (text: string, source: string | null, guessed: string | null,
-                                 target: string): InputProblem | null => {
+                                 target: string, confirmed?: string | null): InputProblem | null => {
     const clean = text.trim().replace(/\s+/g, ' ');
     if (!clean) return null;
     if (URL_TEXT.test(clean) || FILE_NAME_TEXT.test(clean)) return { kind: 'not_vocabulary' };
-    const language = source || guessed;
+    const language = source || confirmed || guessed;
     if (language && baseLanguage(language) === baseLanguage(target)) {
-        return { kind: 'same_language', language, certain: Boolean(source) };
+        return { kind: 'same_language', language, certain: Boolean(source || confirmed) };
     }
     return null;
 };
