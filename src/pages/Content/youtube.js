@@ -63,7 +63,8 @@ export function installCaptions(enabled) {
         const next=[];
         for(const node of nodes) {
           const stamp=node.querySelector('.ytwTranscriptSegmentViewModelTimestamp,.segment-timestamp')?.textContent.trim();
-          const text=node.querySelector('[role=text],.segment-text')?.textContent.trim();
+          // Linked entity names remove role=text from the containing span.
+          const text=node.querySelector(':scope > .ytAttributedStringHost, [role=text], .segment-text')?.textContent.trim();
           if(!text || !/^\d+(:\d{2}){1,2}$/.test(stamp)) continue;
           const start=stamp.split(':').reduce((sum,n)=>sum*60+Number(n),0);
           if(next.at(-1)?.start===start) next.at(-1).text+=' '+text;

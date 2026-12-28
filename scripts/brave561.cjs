@@ -45,10 +45,16 @@ await p.getByText(/Показать текст видео|Показать ра�
 const video=p.locator('#movie_player video').first(),cc=p.getByRole('button',{name:'Vaulto CC'}),line=p.locator('[data-vaulto-subtitle]');
 await p.mouse.move(280,260);
 await cc.click();
+// Isolate the transcript overlay: Vaulto yields to native captions when present.
+const native=p.locator('#movie_player .ytp-subtitles-button').first();
+
 await video.evaluate(async v=>{v.muted=true; v.currentTime=7.2;await v.play()});
+if(await native.getAttribute('aria-pressed')==='true') await native.click();
 await line.waitFor({state:'visible',timeout:15000});await pause(380);
 console.log('playing',await video.evaluate(v=>[v.currentTime,v.paused]),await line.innerText());
-await video.evaluate(v=>v.pause());
+await video.evaluate(v=>{v.pause();v.currentTime=7.5});
+console.log('linked row',await p.locator('transcript-segment-view-model').first().locator('a').count());
+await p.waitForFunction(()=>document.querySelector('[data-vaulto-subtitle]')?.textContent.includes('program'),null,{timeout:10000});
 assert.match(await line.innerText(),/program/);
 await p.screenshot({path:'/tmp/overlay561.png'});
 const xy=await line.evaluate(el=>{
@@ -62,8 +68,8 @@ console.log('saved', (await cards()).map(c=>[c.text,c.translation]));assert((awa
 await p.keyboard.press('Escape');await video.evaluate(v=>v.currentTime=11);await pause(450);console.log('seek',await line.innerText());assert.match(await line.innerText(),/stanford.edu/i);
 await video.evaluate(v=>v.currentTime=1);await line.waitFor({state:'hidden'});
 await video.evaluate(v=>v.currentTime=8);await line.waitFor({state:'visible'});
-await p.locator('.ytp-fullscreen-button').first().click({force:true});
-await p.waitForFunction(()=>document.fullscreenElement?.contains(document.querySelector('[data-vaulto-subtitle]')),null,{timeout:5000});
+await p.locator('#movie_player').evaluate(player=>player.requestFullscreen());
+await p.waitForFunction(()=>document.fullscreenElement?.contains(document.querySelector('[data-vaulto-subtitle]')),null,{timeout:10000});
 await line.waitFor({state:'visible'});console.log('PASS fullscreen');
 await p.evaluate(()=>document.exitFullscreen());await pause(700);
 await p.mouse.move(280,260);await cc.click();await line.waitFor({state:'hidden'});await sw.evaluate(()=>chrome.storage.local.set({inlineDisabled:true}));

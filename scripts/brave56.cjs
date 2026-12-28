@@ -32,6 +32,14 @@ await sw.evaluate(()=>{self.aiCalls=0;const orig=fetch; self.fetch=(url,opts)=>{
  if(String(url).includes('/trial/cards')){ self.aiCalls++;throw Error('offline'); }
  return orig(url,opts);
 }});
+await ctx.route('https://www.youtube.com/watch?linked',r=>r.fulfill({contentType:'text/html',body:`
+<div id="movie_player"><video></video></div>
+<transcript-segment-view-model><div class="ytwTranscriptSegmentViewModelTimestamp">0:00</div>
+<span class="ytAttributedStringHost">Learn at <a href="#">Stanford</a> University.</span></transcript-segment-view-model>`}));
+await p.goto('https://www.youtube.com/watch?linked');
+await p.getByRole('button',{name:'Vaulto CC'}).click();
+assert.equal(await p.locator('[data-vaulto-subtitle]').textContent(),'Learn at Stanford University.');
+console.log('PASS transcript with embedded link');
 await ctx.route('https://www.youtube.com/watch*',r=>r.fulfill({contentType:'text/html',body:'<span class="ytp-caption-segment" style="font:24px Arial;user-select:none">a waterfall here</span>'}));
 await p.goto('https://www.youtube.com/watch?v=fixture');await pause(500);
 await p.locator('span').click({modifiers:['Alt'],position:{x:45,y:13}});
