@@ -1,12 +1,12 @@
 {
   "appName": {
-    "message": "AI-карточки для Anki — Vaulto"
+    "message": "Перевод и карточки слов, экспорт в Anki — Vaulto"
   },
   "appDesc": {
-    "message": "Учите слова с веб-страниц: AI-карточки с переводом и примерами. Повторяйте в браузере или экспортируйте в Anki."
+    "message": "Выделяйте слова на сайтах и в субтитрах YouTube. Словарь EN ↔ RU без лимита, повторения и экспорт в Anki."
   },
   "actionTitle": {
-    "message": "AI-карточки для Anki — Vaulto"
+    "message": "Перевод и карточки слов, экспорт в Anki — Vaulto"
   },
   "actionUnavailable": {
     "message": "Расширение недоступно на этой странице"

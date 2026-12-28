@@ -1,0 +1,3 @@
+Select a word on a page or Alt-click (Option-click on Mac) a word in YouTube text captions. Save dictionary translations without a key or quota. For missing words, open Google Translate.
+
+Create AI flashcards with examples and images. AI has a separate quota and supports your own OpenAI key. Review in the browser or export to Anki.

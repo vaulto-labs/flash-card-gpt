@@ -29,7 +29,7 @@ export function StudySettings() {
   const reminder = async (value: boolean) => {
     setError('');
     if (value && !await new Promise<boolean>(resolve => chrome.permissions.request({permissions:['notifications']}, resolve))) {
-      setError('Allow notifications in Chrome to enable reminders.'); return;
+      setError(tr('Allow browser notifications for reminders.','Разрешите уведомления для напоминаний.')); return;
     }
     await chrome.storage.local.set({studyReminder:value});
     setRemind(value);
@@ -39,40 +39,64 @@ export function StudySettings() {
       <Switch label={tr('Selection popup','Окно перевода')} checked={inline} onChange={async v=>{
         await chrome.storage.local.set({inlineDisabled:!v}); setInline(v);
       }}/></div>
-    <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Only a click sends selected text to Vaulto. New translations use one free card.', 'Текст отправляется в Vaulto только по нажатию. Новый перевод расходует одну бесплатную карточку.')}</p>
+    <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Free offline dictionary (EN ↔ RU). Alt/Option-click a word in YouTube captions or the transcript. Only AI uses credits. Google Translate opens separately.', 'Офлайн-словарь EN ↔ RU без лимита. На YouTube нажмите Alt/Option и кликните по слову в субтитрах или расшифровке. Лимит расходует только ИИ. Google Переводчик открывается отдельно.')}</p>
     <div className="flex items-center justify-between">{tr('Quick save from page','Сохранение из меню')}
-      <Switch label="Quick save from page" checked={capture} onChange={async v=>{
+      <Switch label={tr('Quick save from page','Сохранение из меню')} checked={capture} onChange={async v=>{
         if (v) await chrome.storage.local.set({quickSave:{target,installation:installationId()}});
         else await chrome.storage.local.remove(['quickSave','capturePending']);
         setCapture(v);
       }} /></div>
     <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Right-click to save without preview. Sends selected text to Vaulto and uses one free card.', 'Сохранение без просмотра через правую кнопку мыши. Выделенный текст отправляется в Vaulto, расходуется одна карточка.')} → {target.toUpperCase()}</p>
     <div className="flex items-center justify-between">{tr('Review reminder · 7 pm','Напоминание в 19:00')}
-      <Switch label="Review reminder" checked={remind} onChange={v => void reminder(v)} /></div>
+      <Switch label={tr('Review reminder','Напоминание')} checked={remind} onChange={v => void reminder(v)} /></div>
     <p className="mb-3 mt-1 text-xs text-gray-500">{error || tr('Once a day when the browser is running and cards are due.','Раз в день, если браузер открыт и есть что повторить.')}</p>
     <div className="flex items-center justify-between">{tr('Daily activity count','Ежедневная активность')}
-      <Switch label="Daily activity count" checked={daily} onChange={v=>{setDaily(v);void chrome.storage.local.set({vaulto_metrics_enabled:v});}} /></div>
+      <Switch label={tr('Daily activity count','Ежедневная активность')} checked={daily} onChange={v=>{setDaily(v);void chrome.storage.local.set({vaulto_metrics_enabled:v});}} /></div>
     <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Sends the day and extension version once per day.','Раз в день отправляются дата и версия расширения.')}</p>
     <div className="flex items-center justify-between">{tr('Share usage counts','Статистика функций')}
-      <Switch label="Share usage counts" checked={metrics} onChange={v=>{setConsent(v);setMetrics(v);}} /></div>
+      <Switch label={tr('Share usage counts','Статистика функций')} checked={metrics} onChange={v=>{setConsent(v);setMetrics(v);}} /></div>
     <p className="mb-0 mt-1 text-xs text-gray-500">{tr('Optional. Sends event names for opens, returns, generation times, errors, saves, exports and reviews. No words, page URLs or account IDs.','Отправляются события открытия, возврата, времени генерации, ошибок, сохранения, экспорта и повторения. Без слов, адресов страниц и аккаунтов.')}</p>
   </div>;
 }
 
 export function StudyTools({due, start, ownKey}: {due:number; start:()=>void; ownKey:boolean}) {
   const tab = useTabAware();
+  type Pending = {id:string;text:string;time:number;failed:boolean};
+  const [pending,setPending] = useState<Pending[]>([]);
+  const [,refreshPending] = useState(0);
+  useEffect(()=>{
+    if (!pending.some(p=>!p.failed)) return;
+    const timer=setInterval(()=>refreshPending(v=>v+1),5000);
+    return ()=>clearInterval(timer);
+  },[pending]);
   const [words,setWords] = useState<Word[]>([]);
   const [open,setOpen] = useState(false);
+  const [askReview,setAskReview] = useState(false);
+  const [reviews,setReviews] = useState(0);
+  useEffect(()=>{
+    if (tab.storedCards.length<10 && reviews<3) return;
+    let active=true;
+    void navigator.locks.request('vaulto-review-prompt',async()=>{
+      const key='reviewPromptShown';
+      if ((await chrome.storage.local.get(key))[key] || !active) return;
+      setAskReview(true);
+      await chrome.storage.local.set({[key]:true});
+    });
+    return ()=>{active=false};
+  },[tab.storedCards.length,reviews]);
   const [progress,setProgress] = useState({today:0, streak:0});
   useEffect(()=>{
     const load = () => void loadReviewLogs().then(logs=>{
+      setReviews(logs.length);
       const stats=computeStats([],logs);
       setProgress({today: stats.today.totalStudied, streak:stats.streak.current});
     });
     load();
+    void chrome.storage.local.get('inlinePending').then(v=>setPending(v.inlinePending || []));
     void readQueue().then(setWords);
     const changed = (changes:Record<string, chrome.storage.StorageChange>, area:string) => {
       if(area !== 'local') return;
+      if(changes.inlinePending) setPending(changes.inlinePending.newValue || []);
       if(changes[QUEUE]) setWords(changes[QUEUE].newValue || []);
       if(changes.vaulto_review_logs) load();
     };
@@ -84,13 +108,32 @@ export function StudyTools({due, start, ownKey}: {due:number; start:()=>void; ow
     else window.dispatchEvent(new CustomEvent('vaulto-choose-word',{detail:word}));
     setOpen(false);
   };
-  if (!words.length && !tab.storedCards.length) return null;
+  if (!askReview && !pending.length && !words.length && !tab.storedCards.length) return null;
   return <div className="mx-3 shrink-0 rounded-card border border-line bg-white text-xs">
+    {askReview && <div className="border-b border-line p-2">
+      <p>{tr('How is Vaulto Cards working for you?', 'Как вам Vaulto Cards?')}</p>
+      <div className="flex justify-between mt-1">
+        <a className="font-semibold text-accent" href="https://chromewebstore.google.com/detail/ikpgfhigpnnbhkkcljdamfbjnhepgdma/reviews" target="_blank" rel="noreferrer" onClick={()=>setAskReview(false)}>{tr('Write a review','Оставить отзыв')}</a>
+        <button onClick={()=>setAskReview(false)}>{tr('Dismiss','Закрыть')}</button>
+      </div>
+    </div>}
     <div className="flex items-center justify-between gap-1 px-2 py-2">
       <button className="rounded-control bg-accent-subtle px-2 py-1 font-semibold text-accent" onClick={()=>setOpen(!open)} aria-expanded={open}>{tr('Queue','Очередь')} · {words.length}</button>
       <span title="Daily goal: five reviews">{progress.today}/5 {tr('today','сегодня')} · {progress.streak}{tr('d streak',' дн.')}</span>
       <button className="font-semibold text-accent disabled:text-gray-400" onClick={start} disabled={!due || tab.isGeneratingCard}>{tr('Review','Повторить')} {due}</button>
     </div>
+    {pending.length>0 && <div role="status" className="max-h-36 overflow-auto border-t border-line px-2 py-1">
+      {pending.map(p=>{
+        const retry=p.failed || Date.now()-p.time>100000;
+        return <div key={p.id} className="flex items-center gap-2 py-1">
+          <span className="min-w-0 flex-1 truncate">{retry?tr('Not translated','Нет перевода'):tr('Translating…','Переводим…')} · {p.text}</span>
+          {retry && <>
+            <button className="text-accent" onClick={()=>void chrome.runtime.sendMessage({action:'retryInline',id:p.id})}>{tr('Retry','Повторить')}</button>
+            <button aria-label={tr('Remove','Убрать')} onClick={()=>void chrome.runtime.sendMessage({action:'retryInline',id:p.id,dismiss:true})}>×</button>
+          </>}
+        </div>;
+      })}
+    </div>}
     {open && <div className="max-h-36 overflow-auto border-t border-line px-2 py-1">
       <p className="my-1 text-gray-500">{tr('Select text and press Alt+Shift+Q to queue up to 50 words.', 'Выделите текст и нажмите Alt+Shift+Q. В очереди до 50 слов.')}</p>
       {words.map((w,i)=><div key={i} className="flex items-center justify-between gap-2">

@@ -1,3 +1,6 @@
+import {getDefaultTranslationLanguage} from '../../data/languages';
+import {dictionaryHint,dictionaryCard} from '../../services/localDictionary';
+import {completed,track,saved} from '../../services/productEvents';
 import {existingWord} from '../../services/vocabulary';
 import { changeQueue } from '../../services/wordQueue';
 import { installReminders } from '../../services/studyReminders';
@@ -215,37 +218,16 @@ async function capture(tabId, raw) {
   const text = raw?.trim();
   if (!text || text.length > 240) return;
   await navigator.locks.request('vaulto-quick-save', async () => {
-    const {quickSave, capturePending} = await chrome.storage.local.get(['quickSave', 'capturePending']);
+    const {quickSave} = await chrome.storage.local.get('quickSave');
     if (!quickSave) return;
-    const {target, installation} = quickSave;
-    if (existingWord(await readStoredCardsSnapshot(),text,target)) {
-      await chrome.action.setBadgeText({tabId,text:'='});
-      setTimeout(()=>chrome.action.setBadgeText({tabId,text:null}).catch(()=>{}),1800);
-      return;
-    }
-    const id = capturePending?.text === text && capturePending.target === target
-      ? capturePending.id : crypto.randomUUID();
-    await chrome.storage.local.set({capturePending:{id, text, target}});
     const badge = value => chrome.action.setBadgeText({tabId, text:value}).catch(() => {});
     await badge('…');
     try {
-      const result = await quickCapture(text, target, installation, id);
-      await enqueueStoredCardsMerge(async () => {
-        const cards = await readStoredCardsSnapshot();
-        if (!existingWord(cards,text,target) && !cards.some(c => c.id === id)) {
-          cards.push({...result.card, id, vocabularyTarget:target, syncPending:true});
-          await writeStoredCardsSnapshot(cards);
-        }
-      });
-      await chrome.storage.local.remove('capturePending');
-      await chrome.storage.local.set({lastQuickSave:{id, remaining:result.remaining}});
-      await badge('✓');
-    } catch (error) {
-      if (error instanceof TrialError && ['generation_failed','same_language','not_vocabulary','request_conflict'].includes(error.code)) {
-        await chrome.storage.local.remove('capturePending');
-      }
-      const status = await changeQueue({text});
-      await chrome.action.setTitle({tabId, title:'Vaulto · Could not save · ' + status}).catch(() => {});
+      const result=await inlineAction('save',text,quickSave);
+      if (result.error) throw Error(result.error);
+      await badge(result.duplicate?'=':'✓');
+    } catch {
+      await chrome.action.setTitle({tabId, title:'Vaulto · Check pending translations in the panel'}).catch(() => {});
       await badge('!');
     } finally {
       setTimeout(() => void badge(null), 2000);
@@ -331,28 +313,123 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 // утилита для прокси загрузки картинок по URL -> dataURL
-async function inlineAction(action, text) {
-  const {inlineDisabled, inlineConfig} = await chrome.storage.local.get(['inlineDisabled','inlineConfig']);
-  if (inlineDisabled) return {off:true};
-  if (!inlineConfig) return {setup:true};
-  const {target, installation} = inlineConfig;
+// Translation is ready before speech. The alarm survives a worker restart and
+// only polls an existing request. It can never start a billable generation.
+const audioPrefix='vaulto.inlineAudio.';
+async function collectAudio(name) {
+  const job=(await chrome.storage.local.get(name))[name];
+  if (!job) return;
+  try {
+    if (Date.now()-job.created<3600000) {
+      const response=await fetch('https://api-cards.vaultonote.com/trial/media',{
+        method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+        signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({installation_id:job.installation,request_id:job.id})
+      });
+      if (!response.ok) throw Error('media');
+      const data=await response.json();
+      if (data.media_pending) throw Error('pending');
+      if (typeof data.word_audio==='string' && data.word_audio.startsWith('data:audio/') && data.word_audio.length<2000000) {
+        await enqueueStoredCardsMerge(async()=>{
+          const cards=await readStoredCardsSnapshot();
+          const card=cards.find(c=>c.id===job.id);
+          if (!card || card.wordAudio || card.text!==job.text) return;
+          card.wordAudio=data.word_audio;
+          card.syncPending=true;
+          await writeStoredCardsSnapshot(cards);
+          await chrome.storage.local.set({lastQuickSave:{id:job.id,media:true}});
+        });
+      }
+    }
+  } catch {
+    await chrome.alarms.create(name,{delayInMinutes:1});
+    return;
+  }
+  await chrome.storage.local.remove(name);
+  await chrome.alarms.clear(name);
+}
+chrome.alarms.onAlarm.addListener(a=>{
+  if(a.name.startsWith(audioPrefix)) void collectAudio(a.name);
+});
+async function attachAudio(draft) {
+  const name=audioPrefix+draft.id;
+  const {id,installation,text}=draft;
+  await chrome.storage.local.set({[name]:{id,installation,text,created:Date.now()}});
+  await chrome.alarms.create(name,{delayInMinutes:1});
+  setTimeout(()=>void collectAudio(name),3500);
+}
+
+async function measuredCapture(draft) {
+  const start=Date.now();
+  track('generation_started');
+  try {
+    const result=await quickCapture(draft.text,draft.target,draft.installation,draft.id);
+    completed(start);
+    if (result.remaining===0) track('trial_exhausted');
+    return result;
+  } catch (e) {
+    track(['same_language','not_vocabulary'].includes(e.code)?'generation_rejected':'generation_failed');
+    if(e.code==='trial_exhausted') track('trial_exhausted');
+    throw e;
+  }
+}
+
+async function inlineAction(action, text, menuConfig=null) {
+  const settings = await chrome.storage.local.get(['inlineDisabled','inlineConfig']);
+  const inlineConfig=menuConfig || settings.inlineConfig;
+  if (settings.inlineDisabled && !menuConfig) return {off:true};
+  if (!inlineConfig && !['lookup','dictionary'].includes(action)) return {setup:true};
+  const {target, installation} = inlineConfig || {target:getDefaultTranslationLanguage()};
   const duplicate = existingWord(await readStoredCardsSnapshot(), text, target);
   if (duplicate) return {saved:true, duplicate:true, translation:duplicate.translation};
+  if (action === 'dictionary') {
+    const translation = await dictionaryHint(text,target);
+    if (!translation) return {error:'missing'};
+    const card=dictionaryCard(text,translation,target);
+    const {id}=card;
+    const duplicate=await enqueueStoredCardsMerge(async()=>{
+      const cards = await readStoredCardsSnapshot();
+      const prior=existingWord(cards,text,target);
+      if (prior) return prior;
+      cards.push({...card,syncPending:true});
+      await writeStoredCardsSnapshot(cards);
+    });
+    if (duplicate) return {saved:true,duplicate:true,translation:duplicate.translation};
+    saved(id);
+    await chrome.storage.local.set({lastQuickSave:{id}});
+    return {saved:true,translation};
+  }
   const {inlineDrafts = []} = await chrome.storage.session.get('inlineDrafts');
   const drafts = inlineDrafts.filter(d => d.installation === installation && Date.now()-d.time < 3600000);
   let draft = drafts.find(d => d.text === text && d.target === target);
-  if (action === 'lookup') return {target, translation:draft?.result?.card.translation};
+  if (action === 'lookup') {
+    const translation=draft?.result?.card.translation;
+    return {target,translation,hint:translation?'':await dictionaryHint(text,target)};
+  }
+  const pendingKey='inlinePending';
+  const pending=(await chrome.storage.local.get(pendingKey))[pendingKey] || [];
+  const previous=pending.find(p=>p.text===text && p.target===target && p.installation===installation);
   if (!draft) {
     if (action === 'commit') return {error:'expired'};
-    draft = {text,target,installation,time:Date.now(),id:crypto.randomUUID()};
+    draft = {text,target,installation,time:Date.now(),id:previous?.id || crypto.randomUUID()};
     drafts.unshift(draft);
     await chrome.storage.session.set({inlineDrafts:drafts.slice(0,10)});
   }
+  const keepPending = async failed => {
+    const item={text,target,installation,id:draft.id,time:Date.now(),failed};
+    await chrome.storage.local.set({[pendingKey]:[item,...pending.filter(p=>p!==previous)].slice(0,50)});
+  };
+  if (action!=='preview' && !previous && pending.length>=50) return {error:'pending_full'};
+  if (action!=='preview') await keepPending(false);
   if (!draft.result) {
     try {
-      draft.result = await quickCapture(text,target,installation,draft.id);
+      draft.result = await measuredCapture(draft);
     } catch (e) {
-      if (e.code !== 'network') await chrome.storage.session.set({inlineDrafts:drafts.filter(d=>d!==draft)});
+      if (!['network','request_pending','bad_response'].includes(e.code)) {
+        await chrome.storage.session.set({inlineDrafts:drafts.filter(d=>d!==draft)});
+        draft.id=crypto.randomUUID();
+      }
+      if (action!=='preview') await keepPending(true);
       throw e;
     }
     await chrome.storage.session.set({inlineDrafts:drafts.slice(0,10)});
@@ -368,12 +445,29 @@ async function inlineAction(action, text) {
     await writeStoredCardsSnapshot(cards);
     return null;
   });
-  await chrome.storage.local.set({lastQuickSave:{id:draft.id,remaining}});
+  if (!stored) {
+    saved(draft.id);
+    if (draft.result.mediaRequest && !card.wordAudio) void attachAudio(draft).catch(()=>{});
+  }
+  await chrome.storage.local.set({lastQuickSave:{id:draft.id,remaining},[pendingKey]:pending.filter(p=>p!==previous)});
   await chrome.storage.session.set({inlineDrafts:drafts.filter(d=>d!==draft)});
   return {saved:true,duplicate:!!stored,translation:stored?.translation || card.translation};
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.action==='retryInline' && sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    navigator.locks.request('vaulto-quick-save',async()=>{
+      const {inlinePending=[]}=await chrome.storage.local.get('inlinePending');
+      const pending=inlinePending.find(p=>p.id===msg.id);
+      if (!pending) return;
+      if (msg.dismiss || existingWord(await readStoredCardsSnapshot(),pending.text,pending.target)) {
+        await chrome.storage.local.set({inlinePending:inlinePending.filter(p=>p!==pending)});
+        return;
+      }
+      return inlineAction('save',pending.text,pending);
+    }).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false}));
+    return true;
+  }
   if (sender.tab && typeof msg?.action === 'string' && msg.action.startsWith('vocabulary.')) {
     const action = msg.action.slice(11);
     if (typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 240) return;
@@ -382,7 +476,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({});
       return;
     }
-    if (!['lookup','preview','save','commit'].includes(action)) return;
+    if (!['lookup','preview','save','commit','dictionary'].includes(action)) return;
     const task = () => inlineAction(action,msg.text);
     (action === 'lookup' ? task() : navigator.locks.request('vaulto-quick-save',task))
       .then(sendResponse, e=>sendResponse({error:e.code || 'failed'}));
@@ -545,3 +639,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   return undefined;
 });
+
+// Register only once the server actually serves the survey.
+async function registerSurvey() {
+  const url='https://api-cards.vaultonote.com/metrics/uninstall';
+  try {
+    const response=await fetch(url,{method:'HEAD',credentials:'omit',redirect:'error'});
+    if(response.ok && response.headers.get('content-type')?.includes('text/html'))
+      await chrome.runtime.setUninstallURL(url);
+  } catch { /* Retry at browser startup. */ }
+}
+chrome.runtime.onInstalled.addListener(registerSurvey);
+chrome.runtime.onStartup.addListener(registerSurvey);

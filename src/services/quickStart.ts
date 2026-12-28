@@ -1,3 +1,4 @@
+import {tr} from './vocabulary';
 import type { ReviewLogEntry } from './reviewLog';
 import { Modes } from '../constants';
 import { StoredCard } from '../store/reducers/cards';
@@ -240,6 +241,9 @@ export const findInputProblem = (text: string, source: string | null, guessed: s
 };
 
 export const inputProblemMessage = (problem: InputProblem, target: string): string => {
+    if (tr('en','ru')==='ru') return problem.kind==='not_vocabulary' ?
+        'Похоже на ссылку или имя файла. Выделите слово или фразу.' :
+        problem.certain ? 'Языки совпадают. Выберите другой язык перевода.' : 'Возможно, язык страницы совпадает с языком перевода.';
     if (problem.kind === 'not_vocabulary') {
         return 'This looks like a link or a file name, not a word to learn. Select a word or phrase instead.';
     }
@@ -250,6 +254,21 @@ export const inputProblemMessage = (problem: InputProblem, target: string): stri
 };
 
 export const trialErrorMessage = (error: unknown, target?: string): string => {
+    if (tr('en','ru')==='ru') {
+        const messages: Record<string,string>={
+            trial_exhausted:'Лимит исчерпан. В настройках можно добавить свой ключ OpenAI.',
+            trial_busy:'Сервис занят. Попробуйте через минуту.',
+            trial_rate_limited:'Слишком много запросов. Повторите чуть позже.',
+            trial_daily_limit:'Дневной лимит исчерпан. Попробуйте завтра.',
+            request_pending:'Карточка ещё готовится. Нажмите «Создать» чуть позже.',
+            same_language:'Выберите другой язык перевода. Лимит не потрачен.',
+            not_vocabulary:'Выберите слово или фразу. Лимит не потрачен.',
+            network:'Проверьте соединение и повторите попытку. Текст сохранён.',
+            trial_unavailable:'Бесплатная генерация временно недоступна.'
+        };
+        const fallback='Не удалось создать карточку. Текст сохранён. Попробуйте ещё раз.';
+        return error instanceof TrialError ? messages[error.code] || fallback : fallback;
+    }
     if (!(error instanceof TrialError)) {
         return `Card creation failed before any request was sent: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -364,6 +383,6 @@ async function requestTrialCard(baseUrl: string, request: TrialRequest,
 }
 
 export async function quickCapture(word: string, target: string, installation: string, id: string) {
-    const request = {text:word, target, source:null, includeImage:false};
+    const request = {text:word, target, source:null, includeImage:false, deferMedia:true};
     return requestTrialCard('https://api-cards.vaultonote.com', request, buildTrialInput(request, installation), id);
 }

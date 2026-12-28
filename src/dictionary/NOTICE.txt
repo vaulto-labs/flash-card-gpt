@@ -1,0 +1,19 @@
+Vaulto Cards • EN ↔ RU dictionary data
+FreeDict + WikDict 2026.12.07
+Copyright (C) 2002–2026 Wiktionary contributors
+Copyright (C) 2014–2026 Karl Bartel (WikDict)
+The adapted dictionary data (eng-rus.json and rus-eng.json) is licensed under
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+Sources
+https://download.freedict.org/dictionaries/eng-rus/2026.12.07/
+https://download.freedict.org/dictionaries/rus-eng/2026.12.07/
+https://www.wikdict.com/ • https://www.wiktionary.org/ via DBnary
+https://doi.org/10.3233/SW-140147 (Gilles Sérasset, 2015)
+See page histories at https://en.wiktionary.org/wiki/WORD and
+https://ru.wiktionary.org/wiki/WORD for individual authors.
+Changes by Vaulto: extracted translation pairs, normalized case, spacing
+and stress marks, merged entries and retained up to three short translations
+per headword. Definitions, examples and pronunciation omitted. This license
+applies to the independent dictionary data. No endorsement is implied.

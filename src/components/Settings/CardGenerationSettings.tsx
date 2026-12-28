@@ -20,11 +20,11 @@ import Switch from '../ui/Switch';
 
 const STYLE_PRESETS: { label: string; instruction: string }[] = [
     {
-        label: 'Photorealistic',
+        label: tr('Photorealistic','Фотография'),
         instruction: 'Use photorealistic style with natural lighting and realistic materials.',
     },
     {
-        label: 'Painting',
+        label: tr('Painting','Живопись'),
         instruction: 'Use painting style (oil painting), visible brush strokes and canvas texture.',
     },
 ];
@@ -37,17 +37,17 @@ const TRANSCRIPTION_MODES: Array<{
     {
         value: 'auto',
         label: tr('Automatic','Автоматически'),
-        description: 'For scripts other than Latin and Cyrillic',
+        description: tr('For scripts other than Latin and Cyrillic','Кроме латиницы и кириллицы'),
     },
     {
         value: 'always',
-        label: 'Every language',
-        description: 'Also add it to Latin and Cyrillic cards',
+        label: tr('Every language','Все языки'),
+        description: tr('Also add it to Latin and Cyrillic cards','Включая латиницу и кириллицу'),
     },
     {
         value: 'off',
-        label: 'Off',
-        description: 'Do not generate a pronunciation guide or IPA',
+        label: tr('Off','Выключено'),
+        description: tr('Do not generate a pronunciation guide or IPA','Без транскрипции и МФА'),
     },
 ];
 
@@ -99,9 +99,9 @@ const InstructionEditor: React.FC<{
                         setJustSaved(true);
                     }}
                 >
-                    Save
+                    {tr('Save','Сохранить')}
                 </Button>
-                {justSaved && <span className="text-xs font-medium text-ok-strong">Saved</span>}
+                {justSaved && <span className="text-xs font-medium text-ok-strong">{tr('Saved','Сохранено')}</span>}
             </div>
         </div>
     );
@@ -153,8 +153,8 @@ const CardGenerationRows: React.FC = () => {
                     saved={aiInstructions}
                     onChange={setLocalAi}
                     onSave={() => dispatch(setAIInstructions(localAi))}
-                    note="Added on top of the built-in behaviour. Use it for tone, level or special requirements — no need to restate the basics."
-                    placeholder="E.g. keep specialised terms untranslated, make examples more advanced, use formal language."
+                    note={tr('Specify tone, level or other preferences.', 'Задайте стиль, уровень сложности и другие пожелания.')}
+                    placeholder={tr('E.g. keep specialised terms untranslated, make examples more advanced, use formal language.','Например, оставлять термины без перевода или давать более сложные примеры.')}
                 />
             </SettingsRow>
 
@@ -167,8 +167,8 @@ const CardGenerationRows: React.FC = () => {
                     saved={imageInstructions}
                     onChange={setLocalImage}
                     onSave={() => dispatch(setImageInstructions(localImage))}
-                    note="Affects how pictures look, not what they show — the subject always follows the word you are learning."
-                    placeholder="E.g. minimalist, pastel colours, dark background, black and white."
+                    note={tr('Affects how pictures look, not what they show — the subject always follows the word you are learning.','Стиль влияет на оформление. Сюжет зависит от слова.')}
+                    placeholder={tr('E.g. minimalist, pastel colours, dark background, black and white.','Например, минимализм, пастельные цвета или тёмный фон.')}
                 >
                     <div className="flex flex-wrap gap-1.5">
                         {STYLE_PRESETS.map((preset) => (
@@ -190,14 +190,13 @@ const CardGenerationRows: React.FC = () => {
                 label={tr('Pronunciation guide','Произношение')}
                 value={
                     transcriptionMode === 'off'
-                        ? 'Off'
+                        ? tr('Off','Выключено')
                         : `${transcriptionModeLabel} · ${selectedTranscriptionLanguage?.englishName || 'English'}`
                 }
             >
                 <div className="flex flex-col gap-3">
                     <p className="m-0 text-xs leading-snug text-gray-500">
-                        Adds a learner-friendly phonetic spelling and IPA. Automatic mode
-                        turns it on when the studied text uses neither Latin nor Cyrillic.
+                        {tr('Adds a learner-friendly phonetic spelling and IPA. Automatic mode turns it on when the studied text uses neither Latin nor Cyrillic.','Добавляет запись произношения и МФА. Автоматический режим пропускает латиницу и кириллицу.')}
                     </p>
 
                     <div className="flex flex-col gap-1.5">
@@ -239,11 +238,10 @@ const CardGenerationRows: React.FC = () => {
                         <div className="flex flex-col gap-2 border-t border-line pt-3">
                             <span className="flex flex-col">
                                 <span className="text-xs font-semibold text-gray-800">
-                                    Additional source languages
+                                    {tr('Additional source languages','Дополнительные языки')}
                                 </span>
                                 <span className="text-[11px] leading-snug text-gray-500">
-                                    Add Latin or Cyrillic languages that should also receive
-                                    a pronunciation guide.
+                                    {tr('Add Latin or Cyrillic languages that should also receive a pronunciation guide.','Добавьте языки с латиницей или кириллицей, для которых нужно произношение.')}
                                 </span>
                             </span>
 
@@ -277,7 +275,7 @@ const CardGenerationRows: React.FC = () => {
 
                             <div>
                                 <Button size="sm" onClick={() => setTranscriptionPicker('extra')}>
-                                    Add language
+                                    {tr('Add language','Добавить язык')}
                                 </Button>
                             </div>
                         </div>
@@ -288,10 +286,10 @@ const CardGenerationRows: React.FC = () => {
                             <div className="flex items-center justify-between gap-3">
                                 <span className="flex min-w-0 flex-col">
                                     <span className="text-xs font-semibold text-gray-800">
-                                        Phonetic spelling language
+                                        {tr('Phonetic spelling language','Язык записи произношения')}
                                     </span>
                                     <span className="text-[11px] leading-snug text-gray-500">
-                                        English by default; choose any language you read comfortably.
+                                        {tr('English by default; choose any language you read comfortably.','По умолчанию английский. Выберите удобный для чтения язык.')}
                                     </span>
                                 </span>
                                 <Button
@@ -306,11 +304,10 @@ const CardGenerationRows: React.FC = () => {
                             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
                                 <span className="flex min-w-0 flex-col">
                                     <span className="text-xs font-semibold text-gray-800">
-                                        Pronunciation under examples
+                                        {tr('Pronunciation under examples','Произношение под примерами')}
                                     </span>
                                     <span className="text-[11px] leading-snug text-gray-500">
-                                        Adds one readable pronunciation line under each source
-                                        example. IPA stays on the headword only.
+                                        {tr('Adds one readable pronunciation line under each source example. IPA stays on the headword only.','Произношение под каждым примером. МФА остаётся только у слова.')}
                                     </span>
                                 </span>
                                 <Switch
@@ -318,7 +315,7 @@ const CardGenerationRows: React.FC = () => {
                                     onChange={(enabled) =>
                                         dispatch(setExampleTranscriptionsEnabled(enabled))
                                     }
-                                    label="Pronunciation under examples"
+                                    label={tr('Pronunciation under examples','Произношение под примерами')}
                                 />
                             </div>
                         </div>
@@ -330,8 +327,8 @@ const CardGenerationRows: React.FC = () => {
                     onClose={() => setTranscriptionPicker(null)}
                     title={
                         transcriptionPicker === 'extra'
-                            ? 'Add source language'
-                            : 'Phonetic spelling language'
+                            ? tr('Add source language','Добавить исходный язык')
+                            : tr('Phonetic spelling language','Язык записи произношения')
                     }
                     selectedCode={
                         transcriptionPicker === 'guide'

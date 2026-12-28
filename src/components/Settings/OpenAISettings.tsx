@@ -19,7 +19,7 @@ const OpenAIKeyRow: React.FC = () => {
 
     const testConnection = async () => {
         if (!openAiKey.trim()) {
-            setResult({ success: false, message: 'Enter your API key first.' });
+            setResult({ success: false, message: tr('Enter your API key first.','Введите ключ API.') });
             return;
         }
 
@@ -40,14 +40,14 @@ const OpenAIKeyRow: React.FC = () => {
             const data = await response.json();
 
             if (response.ok) {
-                setResult({ success: true, message: 'Connected. Your key works.' });
+                setResult({ success: true, message: tr('Connected. Your key works.','Подключено. Ключ работает.') });
             } else {
-                setResult({ success: false, message: data.error?.message || 'Unknown error.' });
+                setResult({ success: false, message: data.error?.message || tr('Unknown error.','Неизвестная ошибка.') });
             }
         } catch (error) {
             setResult({
                 success: false,
-                message: error instanceof Error ? error.message : 'Unknown error.',
+                message: error instanceof Error ? error.message : tr('Unknown error.','Неизвестная ошибка.'),
             });
         } finally {
             setTesting(false);
@@ -69,19 +69,19 @@ const OpenAIKeyRow: React.FC = () => {
                     placeholder="sk-…"
                     trailing={
                         <Button variant="ghost" size="sm" onClick={() => setShowKey(!showKey)}>
-                            {showKey ? 'Hide' : 'Show'}
+                            {showKey ? tr('Hide','Скрыть') : tr('Show','Показать')}
                         </Button>
                     }
                 />
                 <p className="m-0 text-xs leading-snug text-gray-500">
-                    Cards, images and pronunciation all use this key. Create one in the{' '}
+                    {tr('Cards, images and pronunciation all use this key. Create one in the','Ключ используется для карточек, картинок и озвучки. Создайте его в')}{' '}
                     <a
                         href="https://platform.openai.com/account/api-keys"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-medium text-accent underline-offset-2 hover:underline"
                     >
-                        OpenAI dashboard
+                        {tr('OpenAI dashboard','кабинете OpenAI')}
                     </a>
                     .
                 </p>

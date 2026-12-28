@@ -29,6 +29,10 @@ const Settings: React.FC<SettingsProps> = ({ popup = false }) => {
     >
       <div className="flex flex-col gap-4">
         <StudySettings />
+        <a target="_blank" rel="noopener noreferrer" className="text-xs text-accent"
+          href={chrome.runtime.getURL('dictionary/NOTICE.txt')}>
+          {tr('Offline dictionary','Словарь офлайн')} · FreeDict + WikDict · CC BY-SA 4.0
+        </a>
         <SettingsGroup caption={tr('Advanced · your own AI key','Дополнительно · свой ключ')}>
           <OpenAIKeyRow />
         </SettingsGroup>

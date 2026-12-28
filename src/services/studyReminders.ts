@@ -1,3 +1,4 @@
+import {tr} from './vocabulary';
 import { isDue, toDateString } from './srs';
 
 const alarm = 'vaulto-study';
@@ -15,7 +16,7 @@ export function installReminders() {
       if (!due || !data.studyReminder || now.getHours() !== 19 || data.lastReminder === toDateString(now)) return;
       if (!await new Promise<boolean>(resolve => chrome.permissions.contains({permissions:['notifications']}, resolve))) return;
       await chrome.notifications.create(notification, {type:'basic', iconUrl:'logo-128.png',
-        title:'Vaulto Cards', message: due === 1 ? 'One card is ready to review.' : due + ' cards are ready to review.'});
+        title:'Vaulto Cards', message: tr(due === 1 ? 'One card is ready to review.' : due + ' cards are ready to review.', 'Пора повторить карточки: '+due)});
       await chrome.storage.local.set({lastReminder: toDateString(now)});
     }).catch(() => {});
   };

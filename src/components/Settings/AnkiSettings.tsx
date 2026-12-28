@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
@@ -72,7 +73,7 @@ const AnkiRow: React.FC = () => {
                 <Switch
                     checked={useAnkiConnect}
                     onChange={(checked) => dispatch(setUseAnkiConnect(checked))}
-                    label="Save cards to Anki"
+                    label={tr('Save cards to Anki','Сохранять в Anki')}
                 />
             }
         >
@@ -87,19 +88,19 @@ const AnkiRow: React.FC = () => {
                 </Field>
 
                 <Field
-                    label="API key"
+                    label={tr('API key','Ключ API')}
                     htmlFor="ankiConnectApiKey"
-                    hint="Only if you set one in the add-on config."
+                    hint={tr('Only if you set one in the add-on config.','Если задан в настройках дополнения.')}
                 >
                     <Input
                         id="ankiConnectApiKey"
                         type={showKey ? 'text' : 'password'}
                         value={ankiConnectApiKey || ''}
                         onChange={(e) => dispatch(setAnkiConnectApiKey(e.target.value))}
-                        placeholder="Leave empty if unset"
+                        placeholder={tr('Leave empty if unset','Можно оставить пустым')}
                         trailing={
                             <Button variant="ghost" size="sm" onClick={() => setShowKey(!showKey)}>
-                                {showKey ? 'Hide' : 'Show'}
+                                {showKey ? tr('Hide','Скрыть') : tr('Show','Показать')}
                             </Button>
                         }
                     />
@@ -107,7 +108,7 @@ const AnkiRow: React.FC = () => {
 
                 <div>
                     <Button size="sm" onClick={testConnection} disabled={testing}>
-                        {testing ? 'Checking…' : 'Check connection'}
+                        {testing ? tr('Checking…','Проверяем…') : tr('Check connection','Проверить соединение')}
                     </Button>
                 </div>
                 <TestResult outcome={result} />
@@ -115,31 +116,29 @@ const AnkiRow: React.FC = () => {
                 <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
                     <span className="flex min-w-0 flex-col">
                         <span className="text-xs font-semibold text-gray-800">
-                            Cloze from the sentence
+                            {tr('Cloze from the sentence','Пропуск в предложении')}
                         </span>
                         <span className="text-[11px] leading-snug text-gray-500">
-                            Also adds a fill-in-the-gap note built from the sentence the
-                            word was found in.
+                            {tr('Also adds a fill-in-the-gap note built from the sentence the word was found in.','Добавляет задание с пропуском слова из исходного предложения.')}
                         </span>
                     </span>
                     <Switch
                         checked={clozeFromSentence}
                         onChange={(enabled) => dispatch(setAnkiClozeFromSentence(enabled))}
-                        label="Cloze from the sentence"
+                        label={tr('Cloze from the sentence','Пропуск в предложении')}
                     />
                 </div>
                 <p className="m-0 text-[11px] leading-snug text-gray-500">
-                    Cards are saved as the “Vaulto Basic” note type, with the sentence and the
-                    page they came from in fields of their own.
+                    {tr('Cards are saved as the “Vaulto Basic” note type, with the sentence and the page they came from in fields of their own.','Тип записи — Vaulto Basic. Предложение и страница сохраняются в отдельных полях.')}
                 </p>
 
-                <Disclosure summary="Setup instructions">
+                <Disclosure summary={tr('Setup instructions','Как подключить')}>
                     <ol className="m-0 flex list-decimal flex-col gap-2 pl-4 text-xs leading-relaxed text-gray-600">
                         <li>
-                            In Anki open <strong>Tools → Add-ons → Get Add-ons…</strong>
+                            {tr('In Anki open','В Anki откройте')} <strong>Tools → Add-ons → Get Add-ons…</strong>
                         </li>
                         <li className="flex flex-wrap items-center gap-1.5">
-                            <span>Enter code</span>
+                            <span>{tr('Enter code','Введите код')}</span>
                             <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[11px] font-semibold">
                                 {ADDON_CODE}
                             </code>
@@ -151,9 +150,9 @@ const AnkiRow: React.FC = () => {
                                 Copy
                             </button>
                         </li>
-                        <li>Restart Anki.</li>
+                        <li>{tr('Restart Anki.','Перезапустите Anki.')}</li>
                         <li>
-                            Open <strong>Tools → Add-ons → AnkiConnect → Config</strong> and paste:
+                            {tr('Open','Откройте')} <strong>Tools → Add-ons → AnkiConnect → Config</strong> {tr('and paste the following','и вставьте этот текст')}
                         </li>
                     </ol>
                     <button
@@ -165,7 +164,7 @@ const AnkiRow: React.FC = () => {
                         <pre className="m-0">{config}</pre>
                     </button>
                     <p className="m-0 mt-1 text-center text-[10px] text-gray-400">
-                        Click the block to copy
+                        {tr('Click the block to copy','Нажмите, чтобы скопировать')}
                     </p>
                 </Disclosure>
             </div>

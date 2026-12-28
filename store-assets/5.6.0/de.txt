@@ -1,0 +1,3 @@
+Markiere ein Wort oder klicke mit gedrückter Alt-Taste (Mac: Option) auf ein Wort in den Textuntertiteln von YouTube. Speichere Wörterbuchübersetzungen ohne Schlüssel und ohne Limit. Fehlende Wörter kannst du in Google Übersetzer öffnen.
+
+Erstelle KI-Karten mit Beispielen und Bildern. Für die KI gilt ein separates Kontingent. Du kannst deinen eigenen OpenAI-Schlüssel verwenden. Wiederhole im Browser oder exportiere nach Anki.

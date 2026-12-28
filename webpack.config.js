@@ -154,6 +154,10 @@ var options = {
     new CopyWebpackPlugin({
       patterns: [
         {
+          from: 'src/dictionary',
+          to: path.join(__dirname, 'build', 'dictionary'),
+        },
+        {
           // Store name and description per language; the manifest points at them
           // with __MSG_*__ placeholders.
           from: 'src/_locales',

@@ -1,14 +1,14 @@
 {
   "appName": {
-    "message": "AI Flashcards for Anki — Vaulto",
+    "message": "Translation & vocabulary flashcards for Anki — Vaulto",
     "description": "Extension name in the Chrome Web Store and chrome://extensions"
   },
   "appDesc": {
-    "message": "Learn vocabulary from web pages with AI flashcards. Get translation and examples, review in your browser, or export to Anki.",
+    "message": "Translate words on websites and YouTube captions. Unlimited EN ↔ RU dictionary, study sessions and Anki export.",
     "description": "Short description in the store, 132 characters max"
   },
   "actionTitle": {
-    "message": "AI Flashcards for Anki — Vaulto",
+    "message": "Translation & vocabulary flashcards for Anki — Vaulto",
     "description": "Tooltip on the toolbar icon"
   },
   "actionUnavailable": {

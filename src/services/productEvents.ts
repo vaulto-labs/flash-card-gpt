@@ -6,53 +6,76 @@ type EventName = 'extension_opened' | 'generation_started' | 'generation_complet
   | 'ready_under_5s' | 'ready_under_15s' | 'ready_under_30s' | 'ready_over_30s';
 
 const key = 'vaulto_product_consent';
+const stateKey = 'vaulto_event_state_v1';
+const day = () => Math.floor(Date.now() / 86400000);
 export const consentEnabled = () => {
   try { return localStorage.getItem(key) === 'yes'; } catch { return false; }
 };
-const day = () => Math.floor(Date.now() / 86400000);
 
-export function track(event: EventName) {
-  if (!consentEnabled()) return;
+type Counters = {start:number; first?:string; returned?:number; recent?:string[]};
+const lock = (fn:()=>Promise<void>) => navigator.locks.request(stateKey,fn).catch(()=>{});
+const send = (event:EventName) => {
   void fetch('https://api-cards.vaultonote.com/metrics/event', {
-    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event }), keepalive: true,
-  }).catch(() => {});
+    method:'POST', credentials:'omit', referrerPolicy:'no-referrer', redirect:'error',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({event}), keepalive:true,
+  }).catch(()=>{});
+};
+
+// Panel and service worker share consent and the same locally deduplicated counters.
+// No card ID or first-use date is transmitted.
+function count(events: EventName[], id?:string, visit=false) {
+  if (typeof window!=='undefined' && !consentEnabled()) return;
+  void lock(async()=>{
+    const state:Counters|undefined=(await chrome.storage.local.get(stateKey))[stateKey];
+    if (!state) return;
+    if (id) {
+      if (state.recent?.includes(id)) return;
+      state.recent=[id,...(state.recent || [])].slice(0,100);
+      if (!state.first) state.first=id;
+      else if (state.first!==id && state.first!=='done') {
+        state.first='done';
+        events.push('second_card_created');
+      }
+    }
+    const elapsed=day()-state.start;
+    if (visit && state.returned!==day() && (elapsed===1 || elapsed===7 || elapsed===30)) {
+      state.returned=day();
+      events.push(elapsed===1?'return_d1':elapsed===7?'return_d7':'return_d30');
+    }
+    if (visit || id) await chrome.storage.local.set({[stateKey]:state});
+    events.forEach(send);
+  });
 }
 
-export function setConsent(on: boolean) {
-  localStorage.setItem(key, on ? 'yes' : 'no');
-  localStorage.removeItem(key + '_returned');
-  localStorage.removeItem(key + '_firstCard');
-  if (on) {
-    localStorage.setItem(key + '_start', String(day()));
-    track('opted_in');
-  } else localStorage.removeItem(key + '_start');
+export function track(event:EventName) { count([event],undefined,event==='generation_started'); }
+
+export function setConsent(on:boolean) {
+  localStorage.setItem(key,on?'yes':'no');
+  for(const suffix of ['_returned','_firstCard','_start']) localStorage.removeItem(key+suffix);
+  void lock(async()=>{
+    if (!on) return chrome.storage.local.remove(stateKey);
+    await chrome.storage.local.set({[stateKey]:{start:day()}});
+    if (consentEnabled()) send('opted_in');
+  });
 }
 
 export function opened() {
   if (!consentEnabled()) return;
-  track('extension_opened');
-  const elapsed = day() - Number(localStorage.getItem(key + '_start'));
-  if (localStorage.getItem(key + '_returned') === String(day())) return;
-  if (elapsed === 1 || elapsed === 7 || elapsed === 30) {
-    localStorage.setItem(key + '_returned', String(day()));
-    track(elapsed === 1 ? 'return_d1' : elapsed === 7 ? 'return_d7' : 'return_d30');
-  }
+  void lock(async()=>{
+    if ((await chrome.storage.local.get(stateKey))[stateKey] || !consentEnabled()) return;
+    const old=localStorage.getItem(key+'_firstCard');
+    await chrome.storage.local.set({[stateKey]:{
+      start:Number(localStorage.getItem(key+'_start')) || day(),
+      returned:Number(localStorage.getItem(key+'_returned')),
+      first:old, recent:old && old!=='done'?[old]:[],
+    }});
+  });
+  count(['extension_opened'],undefined,true);
 }
 
-export function saved(id: string) {
-  if (!consentEnabled()) return;
-  track('card_saved');
-  const first = localStorage.getItem(key + '_firstCard');
-  if (!first) localStorage.setItem(key + '_firstCard', id);
-  else if (first !== id && first !== 'done') {
-    localStorage.setItem(key + '_firstCard', 'done');
-    track('second_card_created');
-  }
-}
+export function saved(id:string) { count(['card_saved'],id,true); }
 
-export function completed(start: number) {
-  track('generation_completed');
-  const ms = Date.now() - start;
-  track(ms < 5000 ? 'ready_under_5s' : ms < 15000 ? 'ready_under_15s' : ms < 30000 ? 'ready_under_30s' : 'ready_over_30s');
+export function completed(start:number) {
+  const ms=Date.now()-start;
+  count(['generation_completed',ms<5000?'ready_under_5s':ms<15000?'ready_under_15s':ms<30000?'ready_under_30s':'ready_over_30s']);
 }

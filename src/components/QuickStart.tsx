@@ -1,3 +1,4 @@
+import {dictionaryHint,dictionaryCard} from '../services/localDictionary';
 import {tr,existingWord} from '../services/vocabulary';
 import {mediaEvent, waitForMedia} from '../services/deferredMedia';
 import {changeQueue, readQueue, Word} from '../services/wordQueue';
@@ -194,6 +195,15 @@ const QuickStart: React.FC = () => {
     const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target, state.detected);
     const blockingProblem = inputProblem && (inputProblem.kind === 'not_vocabulary' || inputProblem.certain);
     const duplicate = existingWord(tab.storedCards,state.text,target);
+    const [hint,setHint]=useState('');
+    useEffect(()=>{
+        let active=true;
+        setHint('');
+        const timer=setTimeout(()=>{
+            if (!duplicate && state.text.trim()) void dictionaryHint(state.text,target).then(v=>{if(active)setHint(v)});
+        },100);
+        return ()=>{active=false;clearTimeout(timer)};
+    },[state.text,target,duplicate]);
     const [allowAnother,setAllowAnother] = useState(false);
     useEffect(()=>setAllowAnother(false),[state.text,target]);
     useEffect(()=>{
@@ -296,7 +306,7 @@ const QuickStart: React.FC = () => {
             update({ text: response.text.trim().slice(0, MAX_TEXT), ...originOf(response), detected: null });
             setError('');
         } catch {
-            setError('Select a word on the page first, then press Alt+C or right-click → Create card.');
+            setError(tr('Select a word on the page first, then press Alt+C or right-click → Create card.','Сначала выделите слово на странице и нажмите Alt+C.'));
         }
     };
 
@@ -470,14 +480,14 @@ const QuickStart: React.FC = () => {
                 <div className="mx-3 mt-2 flex items-center gap-2 rounded-card border border-warn-border bg-warn-subtle px-3 py-2">
                     <FaKey size={12} className="shrink-0 text-warn-strong" />
                     <span className="min-w-0 flex-1 text-xs leading-snug text-warn-strong">
-                        Your free cards are used up. Add your own OpenAI key to keep creating.
+                        {tr('Your free cards are used up. Add your own OpenAI key to keep creating.','Лимит исчерпан. Добавьте свой ключ OpenAI в настройках.')}
                     </span>
                     <button
                         type="button"
                         onClick={() => tab.setCurrentPage('settings')}
                         className="shrink-0 rounded-control px-2 py-1 text-xs font-semibold text-warn-strong underline-offset-2 transition-colors hover:bg-warn-border/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
-                        Settings
+                        {tr('Settings','Настройки')}
                     </button>
                 </div>
             )}
@@ -490,10 +500,10 @@ const QuickStart: React.FC = () => {
             {status && !status.available && !busy && (
                 <div className="mx-3 mt-2 flex gap-2">
                     <Button size="sm" onClick={() => setStatusAttempt((attempt) => attempt + 1)}>
-                        Try connection again
+                        {tr('Try connection again','Повторить подключение')}
                     </Button>
                     <Button size="sm" onClick={() => tab.setCurrentPage('settings')}>
-                        Use your own key
+                        {tr('Use your own key','Использовать свой ключ')}
                     </Button>
                 </div>
             )}
@@ -590,14 +600,14 @@ const QuickStart: React.FC = () => {
                                 <span className="inline-flex items-center gap-1.5 text-gray-600"><FaVolumeUp aria-hidden="true" size={11} /> {tr('Word + example audio','Озвучка')}</span>
                             </div>
                             <p className="m-0 mt-1.5 text-[11px] leading-snug text-gray-500">
-                                {!status ? 'Checking image availability…' : status.imagesAvailable
+                                {!status ? tr('Checking image availability…','Проверяем доступность картинок…') : status.imagesAvailable
                                     ? (state.includeImage ? tr('An image will be requested for this card. Turn it off for a faster card.','Картинка загрузится в фоне.') : tr('Images are off for this card. Audio is available through the speaker buttons.','Без картинки. Озвучка доступна.'))
-                                    : 'Free cards currently have no images. Add your own key to use Image → Every card.'}
+                                    : tr('Free cards currently have no images. Add your own key to use Image → Every card.','Картинки сейчас доступны только со своим ключом.')}
                             </p>
                             {status && !status.imagesAvailable && (
                                 <button type="button" onClick={() => tab.setCurrentPage('settings')}
                                     className="mt-1 rounded-control py-1 text-[11px] font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                                    Set up images
+                                    {tr('Set up images','Настроить картинки')}
                                 </button>
                             )}
                         </div>
@@ -620,8 +630,8 @@ const QuickStart: React.FC = () => {
                             onClick={() => { setFlipped(true); update({ step: 'result' }); }}
                             className="flex shrink-0 items-center justify-between rounded-card border border-accent-border bg-accent-subtle px-3 py-2 text-left text-xs text-accent hover:bg-accent-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
-                            <span className="min-w-0 truncate font-medium">Unsaved card: “{draft.text}”</span>
-                            <span className="shrink-0 font-semibold">Open</span>
+                            <span className="min-w-0 truncate font-medium">{tr('Unsaved card','Черновик')}: «{draft.text}»</span>
+                            <span className="shrink-0 font-semibold">{tr('Open','Открыть')}</span>
                         </button>
                     )}
                 </div>
@@ -629,6 +639,15 @@ const QuickStart: React.FC = () => {
 
             <div className="shrink-0 border-t border-line bg-white px-3 py-2.5">
                 <div className="mx-auto flex w-full max-w-[340px] flex-col gap-1.5">
+                    {hint && !busy && !duplicate && <p role="status" className="m-0 text-sm font-medium text-accent">
+                        {tr('Offline dictionary','Словарь офлайн')} · {hint}
+                        <button type="button" className="block py-1 text-xs font-semibold" disabled={saving}
+                            onClick={()=>{
+                                const text=state.text.trim();
+                                update({draft:dictionaryCard(text,hint,target),step:'result',saved:false,imageNotice:''});
+                                void save();
+                            }}>{tr('Save free','Сохранить бесплатно')}</button>
+                    </p>}
                     {!busy && state.text.trim() && <button type="button"
                         className="text-xs font-medium text-accent py-1"
                         onClick={async () => {

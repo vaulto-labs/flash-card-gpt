@@ -12,9 +12,10 @@ const label = {
   exhausted: tr('No free cards left', 'Бесплатные карточки закончились'),
 };
 
-function show(event) {
+function show(event, caption) {
   if (!event.isTrusted || event.button !== 0 || event.composedPath().includes(popup)) return;
   close();
+  if (caption) return render(caption.text,caption.rect);
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed || !chrome.runtime?.id) return;
   const text = selection.toString().trim();
@@ -24,6 +25,9 @@ function show(event) {
     .some(el => el?.closest?.(sensitive))) return;
   const rect = selection.getRangeAt(0).getBoundingClientRect();
   if (!rect.width) return;
+  render(text,rect);
+}
+function render(text,rect) {
   const host = popup = document.createElement('div');
   host.style.cssText = 'all:initial!important;position:fixed!important;z-index:2147483647!important';
   const root = host.attachShadow({mode:'closed'});
@@ -35,11 +39,11 @@ function show(event) {
   header,footer{display:flex;align-items:center;gap:8px}header{justify-content:space-between}
   small{display:block;color:#52637b;font-size:12px;margin:5px 0}
   button{font:600 13px system-ui;cursor:pointer;background:#edf3ff;border:0;border-radius:9px;padding:8px;color:#1749be}
-  footer button{flex:1}footer button:last-child{color:white;background:#225ae6}
+  footer{flex-wrap:wrap}footer button{flex:auto}footer button:last-child{color:white;background:#225ae6}
   button:hover{filter:brightness(.94)}strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;
   const section = document.createElement('section');
   root.append(style,section);
-  document.documentElement.append(host);
+  (document.fullscreenElement || document.documentElement).append(host);
   function add(parent,tag,value='') {
     const el = document.createElement(tag);
     el.textContent = value;
@@ -80,29 +84,42 @@ function show(event) {
   async function run(action) {
     const request = ++revision;
     actions.replaceChildren();
-    note.textContent = action === 'lookup' ? 'Vaulto' : tr('Working…','Готовим…');
+    note.textContent = action === 'lookup' ? 'Vaulto' : action==='preview' ? tr('Translating…','Переводим…') :
+      tr('Saving in the background. You can keep reading.', 'Сохраняем в фоне. Можно читать дальше.');
     position();
     const r = await ask(action,text).catch(()=>null);
     if (host !== popup || request !== revision) return;
     if (r?.off) return close();
-    message.textContent = r?.translation || '';
+    message.textContent = r?.translation || (r?.hint ? tr('Dictionary · ','Словарь · ')+r.hint : '');
     if (r?.setup) {
       note.textContent = tr('Choose a language in Vaulto first.','Сначала выберите язык в Vaulto.');
       button(actions,tr('Open panel','Открыть панель'),()=>{void ask('open',text); close();});
     } else if (!r || r.error) {
-      note.textContent = r?.error === 'trial_exhausted' ? label.exhausted : label.error;
+      note.textContent = r?.error === 'pending_full' ? tr('Clear pending translations in Vaulto.','Освободите место в списке переводов Vaulto.') :
+        r?.error === 'trial_exhausted' ? label.exhausted : label.error;
       button(actions,tr('Open panel','Открыть панель'),()=>{void ask('open',text); close();});
     } else if (r.saved) {
       note.textContent = '✓ ' + (r.duplicate ? label.duplicate : label.saved);
       setTimeout(()=>{ if (popup === host && !section.matches(':focus-within')) close(); },r.duplicate ? 4500 : 2200);
     } else {
-      note.textContent = r.translation ? tr('Preview · no extra credit to save','Предпросмотр · сохранение бесплатно')
-        : 'Vaulto → '+r.target.toUpperCase()+tr(' · Either action sends this text and uses 1 free card.',' · Любая кнопка отправит текст и спишет 1 бесплатную карточку.');
-      if (!r.translation) {
-        void localHint(r.target,request).catch(()=>{});
-        button(actions,label.preview,()=>run('preview'));
+      if (r.translation) {
+        note.textContent = tr('Preview · no extra credit to save','Предпросмотр · сохранение бесплатно');
+        button(actions,label.save,()=>run('commit'));
+      } else {
+        note.textContent = tr('Translation is free. AI sends the text to Vaulto and uses 1 credit.',
+          'Перевод бесплатный. ИИ отправит текст в Vaulto и спишет 1 карточку.');
+        if (r.hint) {
+          button(actions,tr('Save free','Сохранить бесплатно'),()=>run('dictionary'));
+        } else {
+          void localHint(r.target,request).catch(()=>{});
+          button(actions,'Google Translate ↗',()=>{
+            const query=new URLSearchParams({sl:'auto',tl:r.target,text,op:'translate'});
+            window.open('https://translate.google.com/?'+query,'_blank','noopener,noreferrer');
+          });
+        }
+        button(actions,tr('AI preview','Пример с ИИ'),()=>run('preview'));
+        button(actions,tr('Save with AI','Сохранить с ИИ'),()=>run('save'));
       }
-      button(actions,label.save,()=>run(r.translation ? 'commit' : 'save'));
     }
     position();
   }
@@ -116,7 +133,39 @@ chrome.storage.onChanged.addListener((changes,area)=>{
     if (!enabled) close();
   }
 });
-document.addEventListener('mouseup',e=>{if(enabled) show(e);});
+// Alt/Option-click works even when the player's subtitles cannot be selected.
+function captionWord(e) {
+  if (!e.altKey || e.button!==0 || !e.isTrusted || !enabled) return;
+  const node=document.caretRangeFromPoint(e.clientX,e.clientY);
+  const line=node?.startContainer;
+  if (line?.nodeType!==Node.TEXT_NODE ||
+      !line.parentElement?.closest('.ytp-caption-segment, transcript-segment-view-model, ytd-transcript-segment-renderer, .yt-core-attributed-string[role="text"] .segment-text')) return;
+  for(const part of new Intl.Segmenter(undefined,{granularity:'word'}).segment(line.data)) {
+    if (!part.isWordLike || part.segment.length>240) continue;
+    const range=document.createRange();
+    range.setStart(line,part.index);
+    range.setEnd(line,part.index+part.segment.length);
+    const rect=Array.from(range.getClientRects()).find(r=>e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom);
+    if(rect) return {text:part.segment,rect};
+  }
+}
+if (/(^|\.)youtube\.com$/.test(location.hostname)) {
+  const captions=document.createElement('style');
+  captions.textContent='.ytp-caption-segment{pointer-events:auto!important;cursor:help!important}';
+  window.addEventListener('keydown',e=>{
+    if(enabled && e.key==='Alt' && !captions.isConnected) document.documentElement.append(captions);
+  },true);
+  window.addEventListener('keyup',e=>{if(!e.altKey) captions.remove()},true);
+  window.addEventListener('blur',()=>captions.remove());
+  for(const type of ['mousedown','mouseup','click']) document.addEventListener(type,e=>{
+    const word=captionWord(e);
+    if (!word) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if(type==='mousedown') show(e,word);
+  },true);
+}
+document.addEventListener('mouseup',e=>{if(enabled && !e.altKey) show(e);});
 document.addEventListener('pointerdown',e=>{if(popup && !e.composedPath().includes(popup))close();},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
 window.addEventListener('scroll',e=>{if(popup && !e.composedPath().includes(popup))close();},true);
