@@ -1,3 +1,4 @@
+import {installCaptions} from './youtube';
 import {tr} from '../../services/vocabulary';
 
 let popup;
@@ -139,7 +140,7 @@ function captionWord(e) {
   const node=document.caretRangeFromPoint(e.clientX,e.clientY);
   const line=node?.startContainer;
   if (line?.nodeType!==Node.TEXT_NODE ||
-      !line.parentElement?.closest('.ytp-caption-segment, transcript-segment-view-model, ytd-transcript-segment-renderer, .yt-core-attributed-string[role="text"] .segment-text')) return;
+      !line.parentElement?.closest('[data-vaulto-subtitle], .ytp-caption-segment, transcript-segment-view-model, ytd-transcript-segment-renderer, .yt-core-attributed-string[role="text"] .segment-text')) return;
   for(const part of new Intl.Segmenter(undefined,{granularity:'word'}).segment(line.data)) {
     if (!part.isWordLike || part.segment.length>240) continue;
     const range=document.createRange();
@@ -150,6 +151,7 @@ function captionWord(e) {
   }
 }
 if (/(^|\.)youtube\.com$/.test(location.hostname)) {
+  installCaptions(()=>enabled);
   const captions=document.createElement('style');
   captions.textContent='.ytp-caption-segment{pointer-events:auto!important;cursor:help!important}';
   window.addEventListener('keydown',e=>{

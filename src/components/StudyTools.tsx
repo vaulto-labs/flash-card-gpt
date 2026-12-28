@@ -39,7 +39,7 @@ export function StudySettings() {
       <Switch label={tr('Selection popup','Окно перевода')} checked={inline} onChange={async v=>{
         await chrome.storage.local.set({inlineDisabled:!v}); setInline(v);
       }}/></div>
-    <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Free offline dictionary (EN ↔ RU). Alt/Option-click a word in YouTube captions or the transcript. Only AI uses credits. Google Translate opens separately.', 'Офлайн-словарь EN ↔ RU без лимита. На YouTube нажмите Alt/Option и кликните по слову в субтитрах или расшифровке. Лимит расходует только ИИ. Google Переводчик открывается отдельно.')}</p>
+    <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Free offline dictionary (EN ↔ RU). Open the YouTube transcript, then click Vaulto CC in the player. Alt/Option-click a word to translate. Only AI uses credits. Google Translate opens separately.', 'Офлайн-словарь EN ↔ RU без лимита. На YouTube откройте расшифровку и нажмите Vaulto CC в плеере. Для перевода нажмите Alt/Option и кликните по слову. Лимит расходует только ИИ. Google Переводчик открывается отдельно.')}</p>
     <div className="flex items-center justify-between">{tr('Quick save from page','Сохранение из меню')}
       <Switch label={tr('Quick save from page','Сохранение из меню')} checked={capture} onChange={async v=>{
         if (v) await chrome.storage.local.set({quickSave:{target,installation:installationId()}});
