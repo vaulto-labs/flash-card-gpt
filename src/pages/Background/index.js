@@ -1,3 +1,6 @@
+import { changeQueue } from '../../services/wordQueue';
+import { installReminders } from '../../services/studyReminders';
+import {quickCapture, TrialError} from '../../services/quickStart';
 // src/pages/Background/index.js
 import { recordDailyActivity } from '../../services/usageMetrics';
 import { dropScope } from '../../services/cardImageStore';
@@ -8,6 +11,7 @@ import { GET_PAGE_SELECTION } from '../../services/pageContextBridge';
 // the cards storage middleware — these were dropped by a past refactor that removed the
 // floating-window view-prefs block above them without noticing the rest of the file (tab
 // cleanup, the cross-context card merge, proxied fetch/retry) still needed them.
+installReminders();
 const TAB_CARDS_KEY_PREFIX = 'anki_tab_cards';
 const STORED_CARDS_KEY = 'anki_stored_cards';
 const MERGE_STORED_CARDS_ACTION = 'mergeStoredCards';
@@ -140,6 +144,14 @@ function registerContextMenu() {
   try {
     chrome.contextMenus.removeAll(() => {
       chrome.contextMenus.create({
+        id: 'quick-save', title: chrome.i18n.getMessage('quickSave'), visible: false,
+        contexts: ['selection'], documentUrlPatterns: HTTP_URL_PATTERNS,
+      }, configureQuickSave);
+      chrome.contextMenus.create({
+        id: 'queue-word', title: chrome.i18n.getMessage('queueWord'),
+        contexts: ['selection'], documentUrlPatterns: HTTP_URL_PATTERNS,
+      });
+      chrome.contextMenus.create({
         id: CREATE_CARD_MENU_ID,
         title: chrome.i18n.getMessage('contextMenuCreate'),
         contexts: ['selection'],
@@ -184,18 +196,81 @@ function createCardFromSelection(tabId, selectionText) {
 // The only two callers of createCardFromSelection — also dropped by the same past refactor,
 // leaving the context menu item and the Alt+C shortcut both registered (they still show up
 // in the UI) but wired to nothing.
+async function configureQuickSave() {
+  const {quickSave} = await chrome.storage.local.get('quickSave');
+  chrome.contextMenus.update('quick-save', {
+    visible: Boolean(quickSave),
+    title: chrome.i18n.getMessage('quickSave') + (quickSave ? ' → ' + quickSave.target.toUpperCase() : ''),
+  }, () => void chrome.runtime.lastError);
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.quickSave) void configureQuickSave();
+});
+
+// This command is enabled explicitly in Settings. It sends only the selection,
+// never the surrounding sentence. An interrupted request reuses its UUID.
+async function capture(tabId, raw) {
+  const text = raw?.trim();
+  if (!text || text.length > 240) return;
+  await navigator.locks.request('vaulto-quick-save', async () => {
+    const {quickSave, capturePending} = await chrome.storage.local.get(['quickSave', 'capturePending']);
+    if (!quickSave) return;
+    const {target, installation} = quickSave;
+    const id = capturePending?.text === text && capturePending.target === target
+      ? capturePending.id : crypto.randomUUID();
+    await chrome.storage.local.set({capturePending:{id, text, target}});
+    const badge = value => chrome.action.setBadgeText({tabId, text:value}).catch(() => {});
+    await badge('…');
+    try {
+      const result = await quickCapture(text, target, installation, id);
+      await enqueueStoredCardsMerge(async () => {
+        const cards = await readStoredCardsSnapshot();
+        if (!cards.some(c => c.id === id)) {
+          cards.push({...result.card, id, syncPending:true});
+          await writeStoredCardsSnapshot(cards);
+        }
+      });
+      await chrome.storage.local.remove('capturePending');
+      await chrome.storage.local.set({lastQuickSave:{id, remaining:result.remaining}});
+      await badge('✓');
+    } catch (error) {
+      if (error instanceof TrialError && ['generation_failed','same_language','not_vocabulary','request_conflict'].includes(error.code)) {
+        await chrome.storage.local.remove('capturePending');
+      }
+      const status = await changeQueue({text});
+      await chrome.action.setTitle({tabId, title:'Vaulto · Could not save · ' + status}).catch(() => {});
+      await badge('!');
+    } finally {
+      setTimeout(() => void badge(null), 2000);
+    }
+  });
+}
+
+async function queueSelection(tabId, fallback) {
+  const origin = await sendMessageToTabWithRetry(tabId, { action: GET_PAGE_SELECTION }).catch(() => null);
+  if (!origin?.text && !fallback) return;
+  const status = await changeQueue(origin?.text ? origin : {text: fallback});
+  await chrome.action.setTitle({tabId, title: 'Vaulto · ' + status});
+  await chrome.action.setBadgeText({tabId, text: status === 'Queued' ? '✓' : status === 'Already queued' ? '=' : '!'});
+  setTimeout(() => chrome.action.setBadgeText({tabId, text: null}).catch(() => {}), 1800);
+}
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === 'quick-save' && tab?.id != null) return void capture(tab.id, info.selectionText);
+  if (info.menuItemId === 'queue-word' && tab?.id != null) return void queueSelection(tab.id, info.selectionText);
   if (info.menuItemId !== CREATE_CARD_MENU_ID || !tab || tab.id == null) return;
   createCardFromSelection(tab.id, info.selectionText);
 });
 
 chrome.commands.onCommand.addListener((command) => {
-  if (command !== 'create-card-from-selection') return;
+  if (command !== 'create-card-from-selection' && command !== 'queue-word') return;
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     const tab = tabs && tabs[0];
     if (!tab || tab.id == null) return;
     const url = tab.url || '';
     if (!url.startsWith('http://') && !url.startsWith('https://')) return;
+    if (command === 'queue-word') return void queueSelection(tab.id);
     createCardFromSelection(tab.id, '');
   });
 });

@@ -1,3 +1,4 @@
+import {saved} from '../../services/productEvents';
 import { Middleware } from 'redux';
 import { RootState } from '..';
 import { LOAD_STORED_CARDS, SAVE_CARD_TO_STORAGE, DELETE_STORED_CARD, UPDATE_STORED_CARD, SET_TEXT, SET_CURRENT_CARD_ID, UPDATE_CARD_EXPORT_STATUS, SET_STORED_CARDS, UPDATE_CARD_SYNC_META } from '../actions/cards';
@@ -1009,6 +1010,7 @@ export const cardsLocalStorageMiddleware: Middleware<{}, RootState> = store => n
                     : null;
 
                 scheduleGlobalCardUpsert(card);
+                if (card) void confirmCardSaved(card).then(() => saved(card.id)).catch(() => {});
             } catch (error) {
                 logStorageError('Error in immediate card storage middleware', error);
             }

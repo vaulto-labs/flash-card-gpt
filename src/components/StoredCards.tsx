@@ -1,3 +1,5 @@
+import {track} from '../services/productEvents';
+import {confirmCardSaved} from '../store/middleware/cardsLocalStorage';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { ThunkDispatch } from 'redux-thunk';
@@ -79,6 +81,8 @@ const prepareAnkiImage = async (source: string | null | undefined): Promise<stri
 };
 
 interface StoredCardsProps {
+    quickReview?: boolean;
+    consumeReview?: () => void;
     onBackClick: () => void;
     initialFilter?: CardFilterType;
 }
@@ -109,7 +113,7 @@ const formatRelativeDate = (value: Date | string | number): string => {
     return formatter.format(Math.round(diff / 31_557_600_000), 'year');
 };
 
-const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, initialFilter: _initialFilter = 'new' }) => {
+const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, onBackClick: _onBackClick, initialFilter: _initialFilter = 'new' }) => {
     const dispatch = useDispatch<ThunkDispatch<RootState, void, AnyAction>>();
     const tabAware = useTabAware();
     const { storedCards } = tabAware;
@@ -353,12 +357,14 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
         const nextState = applyReview(card.srsState ?? createInitialSrsState(), grade);
         tabAware.updateStoredCard({ ...card, srsState: nextState });
 
+        void confirmCardSaved({ ...card, srsState: nextState }).catch(() => showError('Could not confirm review storage.'));
         appendReviewLog({
             cardId: card.id,
             grade,
             reviewedAt: new Date().toISOString(),
             responseTimeMs,
         }).then(({ entry, logs }) => {
+            track('review_completed');
             setReviewLogs(logs);
             if (!isLoggedIn || !card.syncId) return;
             // A failed push must never cost the user their review: it is already saved
@@ -523,6 +529,13 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
         const due = filteredCards.filter((card) => isDue(card.srsState));
         setStudyCards(due.length > 0 ? due : filteredCards);
     }, [filteredCards]);
+
+    useEffect(() => {
+        if (!quickReview || !storedCards.length) return;
+        const ready = storedCards.filter(card => isDue(card.srsState));
+        if (ready.length) setStudyCards(ready);
+        consumeReview?.();
+    }, [quickReview, storedCards, consumeReview]);
 
     // Decks with the two numbers that matter on the mobile deck list: how many cards are
     // in it, and how many of those are ready to review.
@@ -834,6 +847,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
             // Only mark the cards Anki actually accepted — a duplicate or other per-note
             // rejection must never be reported back to the user as a successful export.
             succeededIds.forEach(cardId => {
+                track('anki_exported');
                 tabAware.updateCardExportStatus(cardId, 'exported_to_anki');
                 debugLog(`Updated card ${cardId} export status to 'exported_to_anki'`);
             });
@@ -1227,6 +1241,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
             }
             await createAnkiCards(payload.mode, ankiConnectUrl, ankiConnectApiKey, targetAnkiDeck, 'Basic', payload.cards,
                 { clozeFromSentence: ankiClozeFromSentence });
+            track('anki_exported');
             tabAware.updateCardExportStatus(card.id, 'exported_to_anki');
             showError(getAnkiSaveSuccessMessage(payload.cards.length), 'success');
             return true;
@@ -2037,6 +2052,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ onBackClick: _onBackClick, in
             link.style.visibility = 'hidden';
             document.body.appendChild(link);
             link.click();
+            track('file_exported');
             document.body.removeChild(link);
 
             // Log export summary for debugging

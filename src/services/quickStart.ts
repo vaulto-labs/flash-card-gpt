@@ -78,7 +78,7 @@ export function saveQuickState(state: QuickState): void {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
 }
 
-function installationId(): string {
+export function installationId(): string {
     let id = localStorage.getItem(INSTALL_KEY);
     if (!id) {
         id = crypto.randomUUID();
@@ -165,6 +165,7 @@ export async function getTrialStatus(baseUrl: string): Promise<TrialStatus> {
 }
 
 export interface TrialResult {
+    mediaRequest?: string;
     card: StoredCard;
     sourceLanguage: string;
     remaining: number;
@@ -182,22 +183,13 @@ export interface TrialRequest {
     pageLanguage?: string;
     /** Set only after status advertises image support; older servers forbid extra fields. */
     includeImage?: boolean;
+    deferMedia?: boolean;
 }
 
 const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z]{2,8})?$/;
 
 export async function createTrialCard(baseUrl: string, request: TrialRequest, signal?: AbortSignal): Promise<TrialResult> {
-    const sentence = (request.sentence || '').trim().slice(0, 600);
-    const pageLanguage = (request.pageLanguage || '').trim();
-    const input = {
-        text: request.text.trim(),
-        target_language: request.target,
-        installation_id: installationId(),
-        ...(request.source ? { source_language: request.source } : {}),
-        ...(sentence && sentence !== request.text.trim() ? { context: sentence } : {}),
-        ...(LANGUAGE_CODE.test(pageLanguage) ? { page_language: pageLanguage } : {}),
-        ...(request.includeImage === true ? { include_image: true } : {}),
-    };
+    const input = buildTrialInput(request, installationId());
     const fingerprint = JSON.stringify({ baseUrl, ...input });
     let pending: { fingerprint: string; id: string } | null = null;
     try { pending = JSON.parse(localStorage.getItem(REQUEST_KEY) || 'null'); } catch { /* new request */ }
@@ -206,49 +198,7 @@ export async function createTrialCard(baseUrl: string, request: TrialRequest, si
         localStorage.setItem(REQUEST_KEY, JSON.stringify(pending));
     }
     try {
-        const data = await trialFetch(baseUrl, 'cards', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...input, request_id: pending!.id }),
-            signal,
-        }, request.includeImage ? 165000 : REQUEST_TIMEOUT_MS);
-        const card = data.card || {};
-        const examples: Array<[string, string]> = Array.isArray(card.examples)
-            ? card.examples
-                .filter((e: any) => e && isText(e.text) && isText(e.translation))
-                .map((e: any) => [e.text, e.translation] as [string, string])
-            : [];
-        if (![card.translation, card.source_language].every(isText) || examples.length === 0
-            || !Number.isInteger(data.remaining)) {
-            console.warn('[Vaulto trial] incomplete card payload');
-            throw new TrialError('bad_response', `${hostOf(baseUrl)} returned an incomplete card`);
-        }
-        const image = typeof card.image === 'string' && card.image.length <= 1200030
-            && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(card.image) ? card.image : null;
-        return {
-            card: {
-                id: crypto.randomUUID(),
-                mode: Modes.LanguageLearning,
-                text: input.text,
-                front: input.text,
-                translation: card.translation,
-                transcription: isText(card.transcription) ? card.transcription : '',
-                linguisticInfo: isText(card.grammar_note) ? card.grammar_note : '',
-                wordAudio: isText(card.word_audio) && card.word_audio.startsWith('data:audio') ? card.word_audio : null,
-                examples,
-                examplesAudio: examples.map(() => null),
-                image,
-                createdAt: new Date(),
-                exportStatus: 'not_exported',
-            },
-            sourceLanguage: card.source_language,
-            remaining: data.remaining,
-            imageNotice: [!isText(card.word_audio) ? 'Pronunciation audio is unavailable for this card.' : '', request.includeImage && !image
-                ? (card.image_status === 'unavailable'
-                    ? 'Images are currently unavailable in free cards. Your text card is ready to save.'
-                    : 'The image could not be created. Your text card is ready to save; you can try images with your own key in Settings.')
-                : ''].filter(Boolean).join(' '),
-        };
+        return await requestTrialCard(baseUrl, request, input, pending!.id, signal);
     } catch (error) {
         // A timeout may have completed on the server. Keep the id until a definite
         // failure comes back, so Retry never spends a second credit on a lost response.
@@ -347,4 +297,73 @@ export async function createTrialAudio(baseUrl: string, text: string, sourceLang
         throw new TrialError('bad_response', `${hostOf(baseUrl)} returned no audio`);
     }
     return data.audio;
+}
+
+
+function buildTrialInput(request: TrialRequest, installation: string) {
+    const sentence = (request.sentence || '').trim().slice(0, 600);
+    const pageLanguage = (request.pageLanguage || '').trim();
+    const input = {
+        text: request.text.trim(),
+        target_language: request.target,
+        installation_id: installation,
+        ...(request.source ? { source_language: request.source } : {}),
+        ...(sentence && sentence !== request.text.trim() ? { context: sentence } : {}),
+        ...(LANGUAGE_CODE.test(pageLanguage) ? { page_language: pageLanguage } : {}),
+        ...(request.includeImage === true ? { include_image: true } : {}),
+    };
+    return input;
+}
+
+async function requestTrialCard(baseUrl: string, request: TrialRequest,
+    input: ReturnType<typeof buildTrialInput>, requestId: string, signal?: AbortSignal): Promise<TrialResult> {
+    const data = await trialFetch(baseUrl, request.deferMedia ? 'cards?media=defer' : 'cards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, request_id: requestId }),
+        signal,
+    }, request.includeImage ? 165000 : REQUEST_TIMEOUT_MS);
+    const card = data.card || {};
+    const examples: Array<[string, string]> = Array.isArray(card.examples)
+        ? card.examples
+            .filter((e: any) => e && isText(e.text) && isText(e.translation))
+            .map((e: any) => [e.text, e.translation] as [string, string])
+        : [];
+    if (![card.translation, card.source_language].every(isText) || examples.length === 0
+        || !Number.isInteger(data.remaining)) {
+        console.warn('[Vaulto trial] incomplete card payload');
+        throw new TrialError('bad_response', `${hostOf(baseUrl)} returned an incomplete card`);
+    }
+    const image = typeof card.image === 'string' && card.image.length <= 1200030
+        && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(card.image) ? card.image : null;
+    return {
+        card: {
+            id: crypto.randomUUID(),
+            mode: Modes.LanguageLearning,
+            text: input.text,
+            front: input.text,
+            translation: card.translation,
+            transcription: isText(card.transcription) ? card.transcription : '',
+            linguisticInfo: isText(card.grammar_note) ? card.grammar_note : '',
+            wordAudio: isText(card.word_audio) && card.word_audio.startsWith('data:audio') ? card.word_audio : null,
+            examples,
+            examplesAudio: examples.map(() => null),
+            image,
+            createdAt: new Date(),
+            exportStatus: 'not_exported',
+        },
+        mediaRequest: card.media_pending === true ? requestId : undefined,
+        sourceLanguage: card.source_language,
+        remaining: data.remaining,
+        imageNotice: card.media_pending ? 'Save now. Media will be added when ready.' : [!isText(card.word_audio) ? 'Pronunciation audio is unavailable for this card.' : '', request.includeImage && !image
+            ? (card.image_status === 'unavailable'
+                ? 'Images are currently unavailable in free cards. Your text card is ready to save.'
+                : 'The image could not be created. Your text card is ready to save; you can try images with your own key in Settings.')
+            : ''].filter(Boolean).join(' '),
+    };
+}
+
+export async function quickCapture(word: string, target: string, installation: string, id: string) {
+    const request = {text:word, target, source:null, includeImage:false};
+    return requestTrialCard('https://api-cards.vaultonote.com', request, buildTrialInput(request, installation), id);
 }

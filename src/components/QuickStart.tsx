@@ -1,3 +1,6 @@
+import {mediaEvent, waitForMedia} from '../services/deferredMedia';
+import {changeQueue, readQueue, Word} from '../services/wordQueue';
+import {completed, track} from '../services/productEvents';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { FaCheck, FaKey, FaMagic, FaImage, FaVolumeUp } from 'react-icons/fa';
@@ -67,8 +70,10 @@ const QuickStart: React.FC = () => {
     const requestRef = useRef<AbortController | null>(null);
     const [error, setError] = useState('');
     const [retrySeconds, setRetrySeconds] = useState(0);
+    const nextButton = useRef<HTMLButtonElement>(null);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState('');
+    const [queueMessage, setQueueMessage] = useState('');
     const [editing, setEditing] = useState(false);
     // A generated draft is a preview: show what was created, including its image.
     // The first review still starts on the question side after Save.
@@ -142,15 +147,28 @@ const QuickStart: React.FC = () => {
             if (!selection) return;
             const details = await readPageSelection();
             const matches = details?.text?.trim() === selection.trim();
-            accept(selection, matches ? originOf(details) : NO_ORIGIN);
+            const origin = matches ? originOf(details) : NO_ORIGIN;
+            if (busyRef.current || stateRef.current.step === 'result' || stateRef.current.step === 'review') {
+                if (selection.trim() !== stateRef.current.text) void changeQueue({text:selection, ...origin});
+            } else accept(selection, origin);
         };
+        const choose = (e: Event) => {
+            const word = (e as CustomEvent<Word>).detail;
+            if (!busyRef.current) { update({...word, detected:null, step:'compose'}); setError(''); }
+        };
+        const media = (e:Event) => {
+            const next = (e as CustomEvent<QuickState>).detail;
+            if (stateRef.current.draft?.id === next.draft?.id) update({draft:next.draft, imageNotice:next.imageNotice});
+        };
+        window.addEventListener('vaulto-choose-word', choose);
+        window.addEventListener(mediaEvent, media);
         void takePending();
         const unsubscribe = subscribeToPendingSelection(() => { void takePending(); });
         const listener = (message: any) => {
-            if (message?.action === SELECTION_CHANGED) accept(message.text || '', originOf(message));
+            if (message?.action === SELECTION_CHANGED && !['review','result'].includes(stateRef.current.step)) accept(message.text || '', originOf(message));
         };
         chrome.runtime.onMessage.addListener(listener);
-        return () => { unsubscribe(); chrome.runtime.onMessage.removeListener(listener); };
+        return () => { window.removeEventListener(mediaEvent, media); window.removeEventListener('vaulto-choose-word', choose); unsubscribe(); chrome.runtime.onMessage.removeListener(listener); };
     }, []);
 
     useEffect(() => {
@@ -184,13 +202,16 @@ const QuickStart: React.FC = () => {
         cancelledRef.current = false;
         const controller = new AbortController();
         requestRef.current = controller;
+        setQueueMessage('');
         setBusy(true);
         setError('');
         tab.setIsGeneratingCard(true);
+        const started = Date.now();
+        track('generation_started');
         try {
             const current = stateRef.current;
             const result = await createTrialCard(syncApiUrl, {
-                text: current.text, source: current.source, target,
+                text: current.text, source: current.source, target, deferMedia:true,
                 sentence: current.sentence, pageLanguage: current.pageLanguage,
                 includeImage: status.imagesAvailable === true && current.includeImage,
             }, controller.signal);
@@ -205,11 +226,20 @@ const QuickStart: React.FC = () => {
             };
             update({ draft, detected: result.sourceLanguage, saved: false, imageNotice: result.imageNotice,
                 step: 'result' });
+            completed(started);
+            if (result.remaining === 0) track('trial_exhausted');
+            if (result.mediaRequest) {
+                try {
+                    waitForMedia({id:draft.id, request:result.mediaRequest, word:draft.text, base:syncApiUrl,
+                        created:Date.now(), image:!!status.imagesAvailable && current.includeImage});
+                } catch { update({imageNotice:'Media unavailable. Your text is ready.'}); }
+            }
             setEditing(false);
             setFlipped(true);
             setStatus((prev) => ({ ...prev, available: true, remaining: result.remaining, limit: prev?.limit || result.remaining }));
         } catch (e) {
-            if (cancelledRef.current) return;
+            if (cancelledRef.current) { track('generation_cancelled'); return; }
+            track(e instanceof TrialError && ['same_language','not_vocabulary'].includes(e.code) ? 'generation_rejected' : 'generation_failed');
             setError(trialErrorMessage(e, target));
             if (e instanceof TrialError && e.code === 'same_language' && e.sourceLanguage) {
                 // Show the language the server found, so the bar explains the message.
@@ -258,7 +288,7 @@ const QuickStart: React.FC = () => {
         }
     };
 
-    const save = async () => {
+    const save = async (nextWord = false) => {
         const draft = stateRef.current.draft;
         if (!draft || busyRef.current || !draft.text.trim() || !draft.translation?.trim()) return;
         busyRef.current = true;
@@ -268,7 +298,16 @@ const QuickStart: React.FC = () => {
             const card = { ...draft, deckId: deckId || undefined };
             tab.saveCardToStorage(card);
             await confirmCardSaved(card);
-            update({ draft: card, saved: true, step: 'review' });
+            const current = stateRef.current;
+            const sameWord = (item: Word) => item.text === current.text.trim() && item.sentence === current.sentence;
+            const words = await readQueue().catch(() => [] as Word[]);
+            const match = words.find(sameWord);
+            if (match) await changeQueue(undefined, match).catch(() => {});
+            if (nextWord) {
+                const next = words.find(item => !sameWord(item));
+                update({...(next || {...NO_ORIGIN,text:''}), detected:null, draft:null, saved:false, step:'compose', imageNotice:''});
+                setQueueMessage(next ? 'Saved · Next word ready' : 'Saved · Select another word');
+            } else update({ draft: stateRef.current.draft ?? card, saved: true, step: 'review' });
             setEditing(false);
             setFlipped(false);
             shownAt.current = Date.now();
@@ -279,6 +318,19 @@ const QuickStart: React.FC = () => {
             setSaving(false);
         }
     };
+
+    useEffect(() => {
+        if (state.step !== 'result' || editing) return;
+        nextButton.current?.focus();
+        const enter = (e: KeyboardEvent) => {
+            if (e.key !== 'Enter' || e.repeat || e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return;
+            if ((e.target as HTMLElement)?.closest('textarea,input,[contenteditable=true],button:focus-visible')) return;
+            e.preventDefault();
+            void save(true);
+        };
+        window.addEventListener('keydown', enter);
+        return () => window.removeEventListener('keydown', enter);
+    }, [state.step, editing, deckId]);
 
     const intervalPreviews = useMemo(() => {
         const srs = state.draft?.srsState ?? createInitialSrsState();
@@ -310,6 +362,7 @@ const QuickStart: React.FC = () => {
             if (current.srsState?.srs_last_review_at !== review.reviewedAt) tab.updateStoredCard(card);
             await confirmCardSaved(card);
             await appendReviewLog(review, review.id);
+            track('review_completed');
             update({ draft: card, step: 'done', pendingReview: undefined });
         } catch {
             setSaveError('Could not save the review. Please try again.');
@@ -561,6 +614,14 @@ const QuickStart: React.FC = () => {
 
             <div className="shrink-0 border-t border-line bg-white px-3 py-2.5">
                 <div className="mx-auto flex w-full max-w-[340px] flex-col gap-1.5">
+                    {!busy && state.text.trim() && <button type="button"
+                        className="text-xs font-medium text-accent py-1"
+                        onClick={async () => {
+                            const result = await changeQueue({text:state.text,...originOf(state)});
+                            setQueueMessage(result);
+                            if (result === 'Queued') update({...NO_ORIGIN,text:'',detected:null});
+                        }}>+ Add to queue</button>}
+                    {queueMessage && <span role="status" className="text-center text-xs text-gray-500">{queueMessage}</span>}
                     <Button variant="primary" size="lg" fullWidth disabled={!canCreate} onClick={() => void generate()}>
                         {busy ? 'Creating…' : waitingToRetry
                             ? `Try again in ${retrySeconds >= 3600 ? `${Math.ceil(retrySeconds / 3600)}h` : retrySeconds >= 60 ? `${Math.ceil(retrySeconds / 60)}m` : `${retrySeconds}s`}`
@@ -612,10 +673,17 @@ const QuickStart: React.FC = () => {
                                 <Button fullWidth onClick={() => setEditing((value) => !value)}>
                                     {editing ? 'Done editing' : 'Edit'}
                                 </Button>
-                                <Button variant="primary" fullWidth onClick={save} disabled={!draft.text.trim() || !draft.translation?.trim()}>
+                                <Button variant="primary" fullWidth onClick={() => void save()} disabled={!draft.text.trim() || !draft.translation?.trim()}>
                                     Save card
                                 </Button>
                             </div>
+                            <button
+                                type="button"
+                                ref={nextButton}
+                                onClick={() => void save(true)}
+                                disabled={!draft.translation?.trim() || !draft.text.trim()}
+                                className="rounded-control bg-accent-subtle py-2 text-xs font-semibold text-accent"
+                            >Save &amp; next · Enter</button>
                             <button
                                 type="button"
                                 onClick={startOver}

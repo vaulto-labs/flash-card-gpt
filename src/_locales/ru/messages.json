@@ -13,5 +13,11 @@
   },
   "contextMenuCreate": {
     "message": "Создать карточку из «%s»"
+  },
+  "queueWord": {
+    "message": "В очередь Vaulto: «%s»"
+  },
+  "quickSave": {
+    "message": "Создать и сохранить без панели"
   }
 }

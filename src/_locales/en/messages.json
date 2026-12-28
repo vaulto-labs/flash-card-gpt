@@ -18,5 +18,11 @@
   "contextMenuCreate": {
     "message": "Create card from \"%s\"",
     "description": "Right-click menu entry; %s is the selected text"
+  },
+  "queueWord": {
+    "message": "Queue “%s” in Vaulto"
+  },
+  "quickSave": {
+    "message": "Generate and save without opening Vaulto"
   }
 }

@@ -1,3 +1,6 @@
+import {StudyTools} from './components/StudyTools';
+import {useDeferredMedia} from './services/deferredMedia';
+import {opened} from './services/productEvents';
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from './store';
@@ -82,6 +85,25 @@ const CONTAINER_STYLE: React.CSSProperties = {
 const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
   const tabAware = useTabAware();
   const { currentPage, setCurrentPage } = tabAware;
+  const target = useSelector((s:RootState) => s.settings.translateToLanguage);
+  useEffect(() => {
+    void chrome.storage.local.get('quickSave').then(({quickSave}) => {
+      if (quickSave && quickSave.target !== target) void chrome.storage.local.set({quickSave:{...quickSave,target}});
+    });
+  }, [target]);
+  useEffect(() => {
+    const reload = (changes:Record<string, chrome.storage.StorageChange>, area:string) => {
+      if (area === 'local' && changes.lastQuickSave) dispatch(loadStoredCards(tabId));
+    };
+    chrome.storage.onChanged.addListener(reload);
+    return () => chrome.storage.onChanged.removeListener(reload);
+  }, [tabId]);
+  const syncUrl = useSelector((s: RootState) => s.settings.syncApiUrl);
+  useDeferredMedia(syncUrl, tabAware.storedCards, tabAware.updateStoredCard);
+  const [quickReview, setQuickReview] = useState(() => location.search === '?study=1');
+  useEffect(() => {
+    if (quickReview) setCurrentPage('storedCards');
+  }, [quickReview]);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const dispatch = useDispatch();
   const auth = useSelector((s: RootState) => s.auth);
@@ -165,6 +187,7 @@ const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
   // context menu, Alt+C) — recordDailyActivity only fired on the context-menu path before this.
   useEffect(() => {
     void recordDailyActivity();
+    opened();
   }, []);
 
   useEffect(() => {
@@ -215,13 +238,14 @@ const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
       case 'settings':
         return <div style={sharedContentStyle}><Settings onBackClick={() => handlePageChange('createCard')} popup={false} /></div>;
       case 'storedCards':
-        return <div style={sharedContentStyle}><StoredCards onBackClick={() => handlePageChange('createCard')} initialFilter="new" /></div>;
+        return <div style={sharedContentStyle}><StoredCards onBackClick={() => handlePageChange('createCard')} initialFilter="new" quickReview={quickReview} consumeReview={() => setQuickReview(false)} /></div>;
       case 'createCard':
       default:
         return (
           <div style={cardContentStyle}>
             <FeatureOverview hasOwnKey={hasOwnKey} signedIn={isLoggedIn}
               disabled={tabAware.isGeneratingCard} onNavigate={handlePageChange} />
+            <StudyTools due={dueCount} ownKey={hasOwnKey} start={() => setQuickReview(true)} />
             <div className="min-h-0 flex-1">
               <CreateCardErrorBoundary>
                 {hasOwnKey ? <CreateCard /> : <QuickStart />}

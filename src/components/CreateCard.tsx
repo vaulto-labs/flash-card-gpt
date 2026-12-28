@@ -1,3 +1,4 @@
+import {completed, track} from '../services/productEvents';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTabAware } from './TabAwareProvider';
@@ -2116,6 +2117,8 @@ const CreateCard: React.FC<CreateCardProps> = () => {
         const myGenerationId = generationIdRef.current;
 
         // Set card generation state to true to disable navigation buttons
+        const startedAt = Date.now();
+        track('generation_started');
         tabAware.setIsGeneratingCard(true);
 
         // IMPORTANT: Explicitly clear saved state when creating a new card
@@ -2539,6 +2542,7 @@ const CreateCard: React.FC<CreateCardProps> = () => {
 
             // Show modal if we have at least some data
             if (completedOperations.translation) {
+                completed(startedAt);
                 setShowModal(true);
                 setIsNewSubmission(true);
 
@@ -2558,7 +2562,7 @@ const CreateCard: React.FC<CreateCardProps> = () => {
                 throw new Error("Failed to create card: No data was successfully generated. Please check your API key and try again.");
             }
         } catch (error) {
-            // Check if this is a cancellation
+            track(abortSignal.aborted ? 'generation_cancelled' : 'generation_failed');
             if (abortSignal.aborted) {
                 debugLog('Card generation was cancelled by user');
                 setLoadingGetResult(false);
@@ -2884,6 +2888,8 @@ const CreateCard: React.FC<CreateCardProps> = () => {
         setLoadingGetResult(true);
 
         // Set card generation state to true to disable navigation buttons
+        const startedAt = Date.now();
+        track('generation_started');
         tabAware.setIsGeneratingCard(true);
 
         try {
@@ -3086,19 +3092,21 @@ const CreateCard: React.FC<CreateCardProps> = () => {
                 // Показываем результат
                 setShowResult(true);
                 setShowModal(true);
+                completed(startedAt);
                 if (hadBatchFailures) {
                     showError(`Created ${newCards.length} of ${selectedOptions.length} cards. Some cards or fields could not be verified; please retry the missing parts.`, 'warning');
                 }
 
                 debugLog('Created new cards, none saved yet. Card IDs:', newCards.map(card => card.id));
             } else {
+                track('generation_failed');
                 const fallbackMessage = "Failed to create cards. Please try again.";
                 showError(fallbackMessage, "error");
                 handlePotentialApiKeyIssue(fallbackMessage);
             }
 
         } catch (error) {
-            // Check if this is a cancellation
+            track(abortSignal.aborted ? 'generation_cancelled' : 'generation_failed');
             if (abortSignal.aborted) {
                 debugLog('Multiple cards creation was cancelled by user');
                 setLoadingGetResult(false);

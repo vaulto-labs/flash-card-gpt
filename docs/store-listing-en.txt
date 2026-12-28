@@ -2,6 +2,9 @@ Remember the words you meet while reading.
 
 Vaulto turns a selected word or phrase on a web page into a vocabulary flashcard with a translation and usage examples. Save it, practise recalling it in your browser, or export it to Anki.
 
+BUILD A VOCABULARY QUEUE AS YOU READ
+Select a word and press Alt+Shift+Q to queue it locally. In the free editor, press Enter on the preview to save and move to the next word. The toolbar badge shows how many cards are due. Settings let you opt into evening reminders and Quick Save. Quick Save sends selected text to Vaulto and uses a free card without showing a preview.
+
 START WITH A FREE CARD
 Create free vocabulary cards with a translation, usage examples, word audio and an optional AI image without an account or an API key. The welcome page includes a sample word, and the composer shows your remaining allowance. Free generation has attempt, network and daily service limits and requires an internet connection and server availability. Saved cards and review work locally without signing in.
 

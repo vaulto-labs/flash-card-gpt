@@ -1,3 +1,4 @@
+import {StudySettings} from './StudyTools';
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../store';
@@ -26,6 +27,7 @@ const Settings: React.FC<SettingsProps> = ({ popup = false }) => {
       style={{ maxWidth: popup ? '100%' : 600 }}
     >
       <div className="flex flex-col gap-4">
+        <StudySettings />
         <SettingsGroup caption="Advanced · your own AI key">
           <OpenAIKeyRow />
         </SettingsGroup>
