@@ -1,3 +1,4 @@
+import {tr,existingWord} from '../services/vocabulary';
 import {mediaEvent, waitForMedia} from '../services/deferredMedia';
 import {changeQueue, readQueue, Word} from '../services/wordQueue';
 import {completed, track} from '../services/productEvents';
@@ -192,12 +193,23 @@ const QuickStart: React.FC = () => {
     // a Spanish word can be selected on an English page.
     const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target, state.detected);
     const blockingProblem = inputProblem && (inputProblem.kind === 'not_vocabulary' || inputProblem.certain);
-    const canCreate = !busy && !waitingToRetry && state.text.trim() !== '' && status?.available === true && !exhausted
+    const duplicate = existingWord(tab.storedCards,state.text,target);
+    const [allowAnother,setAllowAnother] = useState(false);
+    useEffect(()=>setAllowAnother(false),[state.text,target]);
+    useEffect(()=>{
+        const quota = (changes:Record<string, chrome.storage.StorageChange>,area:string) => {
+            if (area==='local' && changes.inlineQuota?.newValue)
+                setStatus(prev=>prev ? {...prev,remaining:changes.inlineQuota.newValue.remaining} : prev);
+        };
+        chrome.storage.onChanged.addListener(quota);
+        return ()=>chrome.storage.onChanged.removeListener(quota);
+    },[]);
+    const canCreate = (!duplicate || allowAnother) && !busy && !waitingToRetry && state.text.trim() !== '' && status?.available === true && !exhausted
         && !blockingProblem;
 
     const generate = async () => {
         if (busyRef.current || waitingToRetry || !stateRef.current.text.trim() || status?.available !== true || exhausted
-            || blockingProblem) return;
+            || blockingProblem || (duplicate && !allowAnother)) return;
         busyRef.current = true;
         cancelledRef.current = false;
         const controller = new AbortController();
@@ -292,10 +304,15 @@ const QuickStart: React.FC = () => {
         const draft = stateRef.current.draft;
         if (!draft || busyRef.current || !draft.text.trim() || !draft.translation?.trim()) return;
         busyRef.current = true;
+        if (!allowAnother && existingWord(tab.storedCards.filter(c=>c.id!==draft.id),draft.text,target)) {
+            busyRef.current=false;
+            setSaveError(tr('Already saved. Check Cards.','Уже сохранено. Проверьте «Карточки».'));
+            return;
+        }
         setSaving(true);
         setSaveError('');
         try {
-            const card = { ...draft, deckId: deckId || undefined };
+            const card = { ...draft, vocabularyTarget:target, deckId: deckId || undefined };
             tab.saveCardToStorage(card);
             await confirmCardSaved(card);
             const current = stateRef.current;
@@ -306,7 +323,7 @@ const QuickStart: React.FC = () => {
             if (nextWord) {
                 const next = words.find(item => !sameWord(item));
                 update({...(next || {...NO_ORIGIN,text:''}), detected:null, draft:null, saved:false, step:'compose', imageNotice:''});
-                setQueueMessage(next ? 'Saved · Next word ready' : 'Saved · Select another word');
+                setQueueMessage(next ? tr('Saved · Next word ready','Сохранено · Следующее слово') : tr('Saved · Select another word','Сохранено · Выберите другое слово'));
             } else update({ draft: stateRef.current.draft ?? card, saved: true, step: 'review' });
             setEditing(false);
             setFlipped(false);
@@ -407,7 +424,7 @@ const QuickStart: React.FC = () => {
 
     const draft = state.draft;
     const remainingLine = status?.available
-        ? `${status.remaining} of ${status.limit} free cards left`
+        ? tr(`${status.remaining} of ${status.limit} free cards left`,`Бесплатно: осталось ${status.remaining} из ${status.limit}`)
         : null;
 
     if (state.step === 'done' && draft) {
@@ -418,29 +435,28 @@ const QuickStart: React.FC = () => {
                         <FaCheck size={22} />
                     </span>
                     <h2 className="m-0 text-lg font-bold text-gray-900">
-                        “{draft.text}” is in your cards
+                        {tr(`“${draft.text}” is in your cards`,`«${draft.text}» сохранено`)}
                     </h2>
                     <p className="m-0 mt-2 text-[13px] leading-snug text-gray-500">
-                        It comes back for review when it is due. Next word: select it on any page
-                        and press Alt+C, or right-click → Create card.
+                        {tr('Select the next word and press Alt+C.', 'Выделите следующее слово и нажмите Alt+C.')}
                     </p>
                 </div>
                 <div className="shrink-0 border-t border-line bg-white px-3 py-2.5">
                     <div className="mx-auto flex w-full max-w-[340px] flex-col gap-1.5">
                         {!signedIn && (
                             <Button fullWidth onClick={() => tab.setCurrentPage('auth')}>
-                                Back up and study on your phone
+                                {tr('Back up and study on your phone','Синхронизировать с телефоном')}
                             </Button>
                         )}
                         <Button variant="primary" fullWidth onClick={startOver}>
-                            Create another card
+                            {tr('Create another card','Создать ещё')}
                         </Button>
                         <button
                             type="button"
                             onClick={() => tab.setCurrentPage('storedCards')}
                             className="rounded-control py-1 text-[12px] font-medium text-gray-500 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
-                            View all cards
+                            {tr('View all cards','Все карточки')}
                         </button>
                     </div>
                 </div>
@@ -486,10 +502,9 @@ const QuickStart: React.FC = () => {
                 <div className="mx-auto flex min-h-0 w-full max-w-[340px] flex-1 flex-col gap-2">
                     {!busy && !state.text.trim() && !draft && tab.storedCards.length === 0 && (
                         <div className="shrink-0 py-1">
-                            <h1 className="m-0 text-lg font-bold text-gray-900">Make your first vocabulary card</h1>
+                            <h1 className="m-0 text-lg font-bold text-gray-900">{tr('Make your first vocabulary card','Первая карточка')}</h1>
                             <p className="m-0 mt-1 text-xs leading-relaxed text-gray-500">
-                                Pick a word. Get a translation, examples and an image, then save it and try a review.
-                                No account or API key needed for your free cards.
+                                {tr('Select a word on a page or enter one below. No account needed.', 'Выделите слово на странице или введите его ниже. Регистрация не нужна.')}
                             </p>
                             <button
                                 type="button"
@@ -499,7 +514,7 @@ const QuickStart: React.FC = () => {
                                 }}
                                 className="mt-2 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-medium text-accent hover:bg-accent-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
-                                Try “{target === 'en' ? 'sobremesa' : 'resilience'}”
+                                {tr('Try','Например')} “{target === 'en' ? 'sobremesa' : 'resilience'}”
                             </button>
                         </div>
                     )}
@@ -514,7 +529,7 @@ const QuickStart: React.FC = () => {
                     />
                     {!busy && inputProblem?.kind === 'same_language' && (
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                            Translate into
+                            {tr('Translate into','Перевести на')}
                             {Array.from(new Set([...navigator.languages.map(lang => lang.split('-')[0]), 'en', 'es', 'fr']))
                                 .filter(code => code !== target.split('-')[0] && findLanguage(code))
                                 .slice(0, 3).map(code => (
@@ -536,8 +551,8 @@ const QuickStart: React.FC = () => {
                     {busy ? (
                         <CardGenerationLoader
                             target={state.text}
-                            title={status?.imagesAvailable && state.includeImage ? 'Creating your card and image' : 'Translating and writing examples'}
-                            subtitle={status?.imagesAvailable && state.includeImage ? 'Images can take a little longer. You can cancel waiting.' : 'Usually takes a few seconds'}
+                            title={status?.imagesAvailable && state.includeImage ? tr('Creating your card and image','Создаём карточку') : tr('Translating and writing examples','Переводим и подбираем примеры')}
+                            subtitle={status?.imagesAvailable && state.includeImage ? tr('Images can take a little longer. You can cancel waiting.','Картинка появится позже.') : tr('Usually takes a few seconds','Обычно несколько секунд')}
                             completed={0}
                             total={0}
                             elapsed={`${Math.floor(elapsed / 1000)}s`}
@@ -559,7 +574,7 @@ const QuickStart: React.FC = () => {
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void generate(); }
                             }}
-                            placeholder="Type a word or phrase — or select one on the page"
+                            placeholder={tr('Word or phrase','Слово или фраза')}
                         />
                     )}
 
@@ -570,13 +585,13 @@ const QuickStart: React.FC = () => {
                                     <input type="checkbox" checked={Boolean(status?.imagesAvailable && state.includeImage)}
                                         disabled={!status?.imagesAvailable}
                                         onChange={(event) => update({ includeImage: event.target.checked })} />
-                                    <FaImage aria-hidden="true" size={11} /> Image
+                                    <FaImage aria-hidden="true" size={11} />{tr('Image','Картинка')}
                                 </label>
-                                <span className="inline-flex items-center gap-1.5 text-gray-600"><FaVolumeUp aria-hidden="true" size={11} /> Word + example audio</span>
+                                <span className="inline-flex items-center gap-1.5 text-gray-600"><FaVolumeUp aria-hidden="true" size={11} /> {tr('Word + example audio','Озвучка')}</span>
                             </div>
                             <p className="m-0 mt-1.5 text-[11px] leading-snug text-gray-500">
                                 {!status ? 'Checking image availability…' : status.imagesAvailable
-                                    ? (state.includeImage ? 'An image will be requested for this card. Turn it off for a faster card.' : 'Images are off for this card. Audio is available through the speaker buttons.')
+                                    ? (state.includeImage ? tr('An image will be requested for this card. Turn it off for a faster card.','Картинка загрузится в фоне.') : tr('Images are off for this card. Audio is available through the speaker buttons.','Без картинки. Озвучка доступна.'))
                                     : 'Free cards currently have no images. Add your own key to use Image → Every card.'}
                             </p>
                             {status && !status.imagesAvailable && (
@@ -595,7 +610,7 @@ const QuickStart: React.FC = () => {
                             className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full bg-accent-subtle px-2.5 py-1 text-[11px] font-medium text-accent hover:bg-accent-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
                             <FaMagic size={9} />
-                            Use the selection on the page
+                            {tr('Use the selection on the page','Вставить выделенный текст')}
                         </button>
                     )}
 
@@ -618,24 +633,22 @@ const QuickStart: React.FC = () => {
                         className="text-xs font-medium text-accent py-1"
                         onClick={async () => {
                             const result = await changeQueue({text:state.text,...originOf(state)});
-                            setQueueMessage(result);
+                            setQueueMessage(result==='Queued' ? tr('Queued','Добавлено в очередь') : result==='Already queued' ? tr('Already queued','Уже в очереди') : result);
                             if (result === 'Queued') update({...NO_ORIGIN,text:'',detected:null});
-                        }}>+ Add to queue</button>}
+                        }}>{tr('+ Add to queue','+ В очередь')}</button>}
                     {queueMessage && <span role="status" className="text-center text-xs text-gray-500">{queueMessage}</span>}
+                    {duplicate && !busy && <div role="status" className="rounded-card bg-accent-subtle p-3 text-sm">
+                        <strong>{tr('Already saved','Уже сохранено')}</strong> · {duplicate.translation}
+                        <label className="mt-2 block"><input type="checkbox" checked={allowAnother} onChange={e=>setAllowAnother(e.target.checked)} /> {tr('Create another meaning','Создать для другого значения')}</label>
+                    </div>}
                     <Button variant="primary" size="lg" fullWidth disabled={!canCreate} onClick={() => void generate()}>
-                        {busy ? 'Creating…' : waitingToRetry
+                        {busy ? tr('Creating…','Создаём…') : waitingToRetry
                             ? `Try again in ${retrySeconds >= 3600 ? `${Math.ceil(retrySeconds / 3600)}h` : retrySeconds >= 60 ? `${Math.ceil(retrySeconds / 60)}m` : `${retrySeconds}s`}`
-                            : 'Create card'}
+                            : tr('Create card','Создать карточку')}
                     </Button>
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
-                        <span>{remainingLine ?? (status ? 'Free cards unavailable' : 'Checking free cards…')}</span>
-                        <button
-                            type="button"
-                            onClick={() => tab.setCurrentPage('settings')}
-                            className="rounded-control font-medium text-gray-500 underline-offset-2 hover:text-gray-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                        >
-                            Use your own key
-                        </button>
+                        <span>{remainingLine ?? (status ? tr('Free cards unavailable','Карточки недоступны') : tr('Checking free cards…','Проверяем лимит…'))}</span>
+
                     </div>
                 </div>
             </div>
@@ -650,12 +663,12 @@ const QuickStart: React.FC = () => {
                         if (state.step === 'review') update({ step: 'done' });
                         else { setEditing(false); update({ step: 'compose' }); }
                     }}
-                    title={state.step === 'review' ? 'Try to recall it' : 'Your card'}
+                    title={state.step === 'review' ? tr('Try to recall it','Вспомните перевод') : tr('Your card','Ваша карточка')}
                     subtitle={state.step === 'review'
-                        ? 'Tap the card, then say how well you remembered'
+                        ? tr('Tap the card, then say how well you remembered','Откройте ответ и оцените себя')
                         : `${findLanguage(state.detected)?.name ?? 'Detected'} → ${findLanguage(target)?.name ?? target}`}
                     maxWidth={360}
-                    footer={saving ? <p role="status">Saving…</p> : state.pendingReview ? (
+                    footer={saving ? <p role="status">{tr('Saving…','Сохраняем…')}</p> : state.pendingReview ? (
                         <Button fullWidth onClick={() => void rate(state.pendingReview!.grade)}>Retry saving review</Button>
                     ) : state.step === 'review' ? (
                         <div className="flex min-h-[74px] flex-col justify-end">
@@ -663,7 +676,7 @@ const QuickStart: React.FC = () => {
                                 <RatingButtons onRate={(grade) => void rate(grade)} intervalPreviews={intervalPreviews} />
                             ) : (
                                 <Button variant="primary" fullWidth onClick={() => setFlipped(true)}>
-                                    Show answer
+                                    {tr('Show answer','Показать ответ')}
                                 </Button>
                             )}
                         </div>
@@ -671,10 +684,10 @@ const QuickStart: React.FC = () => {
                         <div className="flex flex-col gap-1.5">
                             <div className="flex gap-1.5">
                                 <Button fullWidth onClick={() => setEditing((value) => !value)}>
-                                    {editing ? 'Done editing' : 'Edit'}
+                                    {editing ? tr('Done editing','Готово') : tr('Edit','Изменить')}
                                 </Button>
                                 <Button variant="primary" fullWidth onClick={() => void save()} disabled={!draft.text.trim() || !draft.translation?.trim()}>
-                                    Save card
+                                    {tr('Save card','Сохранить')}
                                 </Button>
                             </div>
                             <button
@@ -683,13 +696,13 @@ const QuickStart: React.FC = () => {
                                 onClick={() => void save(true)}
                                 disabled={!draft.translation?.trim() || !draft.text.trim()}
                                 className="rounded-control bg-accent-subtle py-2 text-xs font-semibold text-accent"
-                            >Save &amp; next · Enter</button>
+                            >{tr('Save & next · Enter','Сохранить и дальше · Enter')}</button>
                             <button
                                 type="button"
                                 onClick={startOver}
                                 className="rounded-control py-1 text-[12px] font-medium text-gray-500 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
-                                Discard and start over
+                                {tr('Discard and start over','Удалить черновик')}
                             </button>
                         </div>
                     )}
@@ -697,7 +710,7 @@ const QuickStart: React.FC = () => {
                     {saveError && <p role="alert" className="mx-3 text-sm text-warn-strong">{saveError}</p>}
                     {state.step === 'result' && state.imageNotice && (
                         <p role="status" className="mx-3 mt-3 mb-0 rounded-card border border-warn-border bg-warn-subtle px-3 py-2 text-xs text-warn-strong">
-                            {state.imageNotice}
+                            {state.imageNotice==='Save now. Media will be added when ready.' ? tr(state.imageNotice,'Можно сохранять. Медиа добавятся автоматически.') : state.imageNotice}
                         </p>
                     )}
                     <StudyCard

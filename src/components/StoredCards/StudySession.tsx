@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useMemo, useRef, useState } from 'react';
 import { FaCheckCircle } from 'react-icons/fa';
 import { StoredCard } from '../../store/reducers/cards';
@@ -84,28 +85,28 @@ const StudySession: React.FC<StudySessionProps> = ({ cards, deckName, onClose, o
             <Modal
                 open
                 onClose={onClose}
-                title="Session complete"
+                title={tr('Session complete','Повторение завершено')}
                 subtitle={deckName}
                 maxWidth={360}
-                footer={<Button variant="primary" fullWidth onClick={onClose}>Back to cards</Button>}
+                footer={<Button variant="primary" fullWidth onClick={onClose}>{tr('Back to cards','К карточкам')}</Button>}
             >
                 <div className="flex flex-col items-center px-4 py-6 text-center">
                     <FaCheckCircle size={48} className="text-ok" />
                     <p className="m-0 mt-3 text-[17px] font-bold text-gray-900">
-                        {queue.length === 0 ? 'All caught up 🎉' : 'Nice work 🎉'}
+                        {queue.length === 0 ? tr('All caught up 🎉','Всё повторено 🎉') : tr('Nice work 🎉','Отлично 🎉')}
                     </p>
                     <p className="m-0 mt-1 text-[13px] text-gray-500">
                         {queue.length === 0
-                            ? 'No cards are due right now. Come back later.'
-                            : `You reviewed ${results.length} ${results.length === 1 ? 'card' : 'cards'}.`}
+                            ? tr('No cards are due right now. Come back later.','Пока нечего повторять.')
+                            : tr(`You reviewed ${results.length} ${results.length === 1 ? 'card' : 'cards'}.`,`Повторено карточек: ${results.length}`)}
                     </p>
 
                     {results.length > 0 && (
                         <div className="mt-4 w-full divide-y divide-line rounded-card border border-line bg-white">
                             {[
-                                { label: 'Good / Easy', value: goodCount, tone: 'text-ok-strong' },
-                                { label: 'Hard', value: hardCount, tone: 'text-warn-strong' },
-                                { label: 'Again', value: againCount, tone: 'text-danger-strong' },
+                                { label: tr('Good / Easy','Хорошо / Легко'), value: goodCount, tone: 'text-ok-strong' },
+                                { label: tr('Hard','Трудно'), value: hardCount, tone: 'text-warn-strong' },
+                                { label: tr('Again','Снова'), value: againCount, tone: 'text-danger-strong' },
                             ].map((row) => (
                                 <div key={row.label} className="flex items-center justify-between px-3 py-2">
                                     <span className="text-[13px] text-gray-500">{row.label}</span>
@@ -143,7 +144,7 @@ const StudySession: React.FC<StudySessionProps> = ({ cards, deckName, onClose, o
                             <RatingButtons onRate={handleRate} intervalPreviews={intervalPreviews} />
                         ) : (
                             <Button variant="primary" fullWidth onClick={() => setFlipped(true)}>
-                                Show answer
+                                {tr('Show answer','Показать ответ')}
                             </Button>
                         )}
                     </div>

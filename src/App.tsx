@@ -1,3 +1,5 @@
+import {tr} from './services/vocabulary';
+import {installationId} from './services/quickStart';
 import {StudyTools} from './components/StudyTools';
 import {useDeferredMedia} from './services/deferredMedia';
 import {opened} from './services/productEvents';
@@ -87,6 +89,7 @@ const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
   const { currentPage, setCurrentPage } = tabAware;
   const target = useSelector((s:RootState) => s.settings.translateToLanguage);
   useEffect(() => {
+    void chrome.storage.local.set({inlineConfig:{target,installation:installationId()}});
     void chrome.storage.local.get('quickSave').then(({quickSave}) => {
       if (quickSave && quickSave.target !== target) void chrome.storage.local.set({quickSave:{...quickSave,target}});
     });
@@ -243,8 +246,8 @@ const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
       default:
         return (
           <div style={cardContentStyle}>
-            <FeatureOverview hasOwnKey={hasOwnKey} signedIn={isLoggedIn}
-              disabled={tabAware.isGeneratingCard} onNavigate={handlePageChange} />
+            {hasOwnKey && <FeatureOverview hasOwnKey={hasOwnKey} signedIn={isLoggedIn}
+              disabled={tabAware.isGeneratingCard} onNavigate={handlePageChange} />}
             <StudyTools due={dueCount} ownKey={hasOwnKey} start={() => setQuickReview(true)} />
             <div className="min-h-0 flex-1">
               <CreateCardErrorBoundary>
@@ -261,10 +264,10 @@ const AppContent: React.FC<{ tabId: number }> = ({ tabId }) => {
   // "go back" — and cost each of those screens 52px of top padding.
   const renderChrome = () => {
     const tabs = [
-      { page: 'createCard', icon: <FaPlus size={15} />, label: 'Create', title: 'Create a new card' },
-      { page: 'storedCards', icon: <FaList size={15} />, label: 'Cards', title: 'View your saved cards' },
-      { page: 'auth', icon: <FaUser size={15} />, label: auth.accessToken ? 'Account' : 'Login', title: auth.accessToken ? 'Account' : 'Sign in to back up your cards' },
-      { page: 'settings', icon: <FaCog size={15} />, label: 'Settings', title: 'App settings and API configuration' },
+      { page: 'createCard', icon: <FaPlus size={15} />, label: tr('Create','Создать'), title: 'Create a new card' },
+      { page: 'storedCards', icon: <FaList size={15} />, label: tr('Cards','Карточки'), title: 'View your saved cards' },
+      { page: 'auth', icon: <FaUser size={15} />, label: auth.accessToken ? tr('Account','Профиль') : tr('Login','Войти'), title: auth.accessToken ? 'Account' : 'Sign in to back up your cards' },
+      { page: 'settings', icon: <FaCog size={15} />, label: tr('Settings','Настройки'), title: 'App settings and API configuration' },
     ] as const;
 
     return (

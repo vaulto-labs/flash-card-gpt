@@ -1,3 +1,4 @@
+import {existingWord} from '../../services/vocabulary';
 import { changeQueue } from '../../services/wordQueue';
 import { installReminders } from '../../services/studyReminders';
 import {quickCapture, TrialError} from '../../services/quickStart';
@@ -217,6 +218,11 @@ async function capture(tabId, raw) {
     const {quickSave, capturePending} = await chrome.storage.local.get(['quickSave', 'capturePending']);
     if (!quickSave) return;
     const {target, installation} = quickSave;
+    if (existingWord(await readStoredCardsSnapshot(),text,target)) {
+      await chrome.action.setBadgeText({tabId,text:'='});
+      setTimeout(()=>chrome.action.setBadgeText({tabId,text:null}).catch(()=>{}),1800);
+      return;
+    }
     const id = capturePending?.text === text && capturePending.target === target
       ? capturePending.id : crypto.randomUUID();
     await chrome.storage.local.set({capturePending:{id, text, target}});
@@ -226,8 +232,8 @@ async function capture(tabId, raw) {
       const result = await quickCapture(text, target, installation, id);
       await enqueueStoredCardsMerge(async () => {
         const cards = await readStoredCardsSnapshot();
-        if (!cards.some(c => c.id === id)) {
-          cards.push({...result.card, id, syncPending:true});
+        if (!existingWord(cards,text,target) && !cards.some(c => c.id === id)) {
+          cards.push({...result.card, id, vocabularyTarget:target, syncPending:true});
           await writeStoredCardsSnapshot(cards);
         }
       });
@@ -325,7 +331,63 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 // утилита для прокси загрузки картинок по URL -> dataURL
+async function inlineAction(action, text) {
+  const {inlineDisabled, inlineConfig} = await chrome.storage.local.get(['inlineDisabled','inlineConfig']);
+  if (inlineDisabled) return {off:true};
+  if (!inlineConfig) return {setup:true};
+  const {target, installation} = inlineConfig;
+  const duplicate = existingWord(await readStoredCardsSnapshot(), text, target);
+  if (duplicate) return {saved:true, duplicate:true, translation:duplicate.translation};
+  const {inlineDrafts = []} = await chrome.storage.session.get('inlineDrafts');
+  const drafts = inlineDrafts.filter(d => d.installation === installation && Date.now()-d.time < 3600000);
+  let draft = drafts.find(d => d.text === text && d.target === target);
+  if (action === 'lookup') return {target, translation:draft?.result?.card.translation};
+  if (!draft) {
+    if (action === 'commit') return {error:'expired'};
+    draft = {text,target,installation,time:Date.now(),id:crypto.randomUUID()};
+    drafts.unshift(draft);
+    await chrome.storage.session.set({inlineDrafts:drafts.slice(0,10)});
+  }
+  if (!draft.result) {
+    try {
+      draft.result = await quickCapture(text,target,installation,draft.id);
+    } catch (e) {
+      if (e.code !== 'network') await chrome.storage.session.set({inlineDrafts:drafts.filter(d=>d!==draft)});
+      throw e;
+    }
+    await chrome.storage.session.set({inlineDrafts:drafts.slice(0,10)});
+    await chrome.storage.local.set({inlineQuota:{remaining:draft.result.remaining, time:Date.now()}});
+  }
+  const {card, remaining} = draft.result;
+  if (action === 'preview') return {translation:card.translation,target};
+  const stored = await enqueueStoredCardsMerge(async()=>{
+    const cards = await readStoredCardsSnapshot();
+    const prior = existingWord(cards,text,target);
+    if (prior) return prior;
+    cards.push({...card,id:draft.id,vocabularyTarget:target,syncPending:true});
+    await writeStoredCardsSnapshot(cards);
+    return null;
+  });
+  await chrome.storage.local.set({lastQuickSave:{id:draft.id,remaining}});
+  await chrome.storage.session.set({inlineDrafts:drafts.filter(d=>d!==draft)});
+  return {saved:true,duplicate:!!stored,translation:stored?.translation || card.translation};
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender.tab && typeof msg?.action === 'string' && msg.action.startsWith('vocabulary.')) {
+    const action = msg.action.slice(11);
+    if (typeof msg.text !== 'string' || !msg.text.trim() || msg.text.length > 240) return;
+    if (action === 'open') {
+      createCardFromSelection(sender.tab.id,msg.text);
+      sendResponse({});
+      return;
+    }
+    if (!['lookup','preview','save','commit'].includes(action)) return;
+    const task = () => inlineAction(action,msg.text);
+    (action === 'lookup' ? task() : navigator.locks.request('vaulto-quick-save',task))
+      .then(sendResponse, e=>sendResponse({error:e.code || 'failed'}));
+    return true;
+  }
   if (typeof msg === 'string' && msg.startsWith('http')) {
     fetch(msg, { method: 'GET' })
       .then((r) => r.blob())

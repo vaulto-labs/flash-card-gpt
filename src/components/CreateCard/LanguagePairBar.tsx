@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useState } from 'react';
 import { FaChevronDown } from 'react-icons/fa';
 import LanguagePicker from './LanguagePicker';
@@ -81,7 +82,7 @@ const LanguagePairBar: React.FC<LanguagePairBarProps> = ({
             <span className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="shrink-0 text-base leading-none">🌐</span>
                 <span className="truncate text-sm text-gray-500">
-                    {isAuto ? 'Detect automatically' : 'Pick a language'}
+                    {isAuto ? tr('Detect automatically','Автоматически') : 'Pick a language'}
                 </span>
             </span>
         );
@@ -91,7 +92,7 @@ const LanguagePairBar: React.FC<LanguagePairBarProps> = ({
         <>
             <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-white shadow-control">
                 <Row
-                    caption="From"
+                    caption={tr('From','С')}
                     onClick={() => setPicker('source')}
                     ariaLabel={`Language of your text: ${source ? source.englishName : 'auto-detect'}`}
                 >
@@ -99,7 +100,7 @@ const LanguagePairBar: React.FC<LanguagePairBarProps> = ({
                 </Row>
 
                 <Row
-                    caption="To"
+                    caption={tr('To','На')}
                     onClick={() => setPicker('target')}
                     ariaLabel={`Translate into ${target?.englishName || 'English'}`}
                 >

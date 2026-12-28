@@ -1,3 +1,4 @@
+import {tr} from '../services/vocabulary';
 import {track} from '../services/productEvents';
 import {confirmCardSaved} from '../store/middleware/cardsLocalStorage';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -552,7 +553,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
         // and "study a deck" both live.
         const options = [{
             id: null as string | null,
-            name: 'All cards',
+            name: tr('All cards','Все карточки'),
             count: storedCards.length,
             due: storedCards.filter((card) => isDue(card.srsState)).length,
         }];
@@ -929,7 +930,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                             no cloud-slash, and a plain cloud reads as "fine". */}
                         <span className="absolute h-[1.5px] w-[18px] rotate-45 rounded-full bg-warn-strong" />
                     </span>
-                    <span className="text-[11px] font-semibold">Not backed up</span>
+                    <span className="text-[11px] font-semibold">{tr('Not backed up','Локально')}</span>
                 </button>
             );
         }
@@ -968,7 +969,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                 className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-line bg-surface-muted px-2.5 text-left text-xs font-medium text-gray-600 transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
                 <FaLayerGroup size={11} className="shrink-0 text-gray-400" />
-                <span className="min-w-0 flex-1 truncate">{activeDeckName || 'All cards'}</span>
+                <span className="min-w-0 flex-1 truncate">{activeDeckName || tr('All cards','Все карточки')}</span>
                 <FaChevronDown size={9} className="shrink-0 text-gray-400" />
             </button>
         );
@@ -2117,7 +2118,8 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
 
             {storedCards.length === 0 ? (
                 <p className="px-4 py-16 text-center text-sm text-gray-500">
-                    No saved cards yet. Create one from the Create tab.
+                    <span className="block mb-3">{tr('No saved cards yet','Пока нет карточек')}</span>
+                    <button className="rounded-control bg-accent-subtle p-3 font-semibold text-accent" onClick={()=>tabAware.setCurrentPage('createCard')}>{tr('Create the first card','Создать первую карточку')}</button>
                 </p>
             ) : (
                 <>
@@ -2140,8 +2142,8 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                                 type="search"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search cards…"
-                                aria-label="Search cards"
+                                placeholder={tr('Search cards…','Поиск по карточкам…')}
+                                aria-label={tr('Search cards','Поиск по карточкам')}
                                 className="h-9 w-full rounded-control border border-line bg-surface-muted pl-9 pr-3 text-sm text-gray-800 transition-colors placeholder:text-gray-400 focus:border-accent focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent/20"
                             />
                         </div>
@@ -2170,23 +2172,23 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                             </>
                         ) : (
                             <span className="truncate text-xs text-gray-500">
-                                {filteredCards.length} {filteredCards.length === 1 ? 'card' : 'cards'}
+                                {tr(`${filteredCards.length} ${filteredCards.length===1?'card':'cards'}`,`Карточек: ${filteredCards.length}`)}
                             </span>
                         )}
                         </div>
                         
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             {!selectionMode && (
                             <>
                                 <button
                                     type="button"
                                     onClick={exportCardsAsFile}
-                                    aria-label="Export to File"
-                                    title="Export to File"
+                                    aria-label={tr('Export to File','Экспорт в файл')}
+                                    title={tr('Export to File','Экспорт в файл')}
                                     className="inline-flex shrink-0 items-center gap-1.5 rounded-control px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-surface-sunken hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                     <FaDownload size={11} />
-                                    Export
+                                    {tr('Export','Экспорт')}
                                 </button>
                                 <button
                                     type="button"
@@ -2196,7 +2198,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                                     className="inline-flex shrink-0 items-center gap-1.5 rounded-control px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-surface-sunken hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                     <FaChartBar size={11} />
-                                    Stats
+                                    {tr('Stats','Итоги')}
                                 </button>
                             </>
                         )}
@@ -2207,7 +2209,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                                 className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-accent-subtle px-2 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
                                 <FaPlay size={9} />
-                                Study
+                                {tr('Study','Учить')}
                                 {dueCount > 0 && (
                                     <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-white">
                                         {dueCount}
@@ -2224,7 +2226,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                             className="inline-flex shrink-0 items-center gap-1.5 rounded-control px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-surface-sunken hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
                             <FaCheckSquare size={11} />
-                            {selectionMode ? 'Done' : 'Select'}
+                            {selectionMode ? tr('Done','Готово') : tr('Select','Выбор')}
                         </button>
                         </div>
                     </div>
@@ -2271,7 +2273,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
                                 disabled={isLoading || selectedCards.length === 0}
                                 icon={<FaDownload size={11} />}
                             >
-                                Export
+                                {tr('Export','Экспорт')}
                             </Button>
                             <Button
                                 variant="primary"
@@ -2559,7 +2561,7 @@ const StoredCards: React.FC<StoredCardsProps> = ({ quickReview, consumeReview, o
             {studyCards && (
                 <StudySession
                     cards={studyCards}
-                    deckName={activeDeckName || 'All cards'}
+                    deckName={activeDeckName || tr('All cards','Все карточки')}
                     onClose={() => setStudyCards(null)}
                     onReview={handleReview}
                     onRequestExampleAudio={voiceStoredExample}

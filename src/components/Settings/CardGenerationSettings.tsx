@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
@@ -35,7 +36,7 @@ const TRANSCRIPTION_MODES: Array<{
 }> = [
     {
         value: 'auto',
-        label: 'Automatic',
+        label: tr('Automatic','Автоматически'),
         description: 'For scripts other than Latin and Cyrillic',
     },
     {
@@ -131,7 +132,7 @@ const CardGenerationRows: React.FC = () => {
         findLanguage(transcriptionLanguage) || findLanguage('en');
     const transcriptionModeLabel =
         TRANSCRIPTION_MODES.find((option) => option.value === transcriptionMode)?.label
-        || 'Automatic';
+        || tr('Automatic','Автоматически');
     const extraTranscriptionLanguages = transcriptionExtraLanguages
         .map((code) => findLanguage(code))
         .filter((language): language is NonNullable<ReturnType<typeof findLanguage>> =>
@@ -144,8 +145,8 @@ const CardGenerationRows: React.FC = () => {
     return (
         <>
             <SettingsRow
-                label="AI instructions"
-                value={aiInstructions ? 'Custom' : 'Default'}
+                label={tr('AI instructions','Инструкции для ИИ')}
+                value={aiInstructions ? tr('Custom','Свой вариант') : tr('Default','По умолчанию')}
             >
                 <InstructionEditor
                     value={localAi}
@@ -158,8 +159,8 @@ const CardGenerationRows: React.FC = () => {
             </SettingsRow>
 
             <SettingsRow
-                label="Image style"
-                value={imageInstructions ? 'Custom' : 'Default'}
+                label={tr('Image style','Стиль картинки')}
+                value={imageInstructions ? tr('Custom','Свой вариант') : tr('Default','По умолчанию')}
             >
                 <InstructionEditor
                     value={localImage}
@@ -186,7 +187,7 @@ const CardGenerationRows: React.FC = () => {
             </SettingsRow>
 
             <SettingsRow
-                label="Pronunciation guide"
+                label={tr('Pronunciation guide','Произношение')}
                 value={
                     transcriptionMode === 'off'
                         ? 'Off'

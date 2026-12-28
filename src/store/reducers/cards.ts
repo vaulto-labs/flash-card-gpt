@@ -41,6 +41,7 @@ export type ExportStatus =
   | 'failed';
 
 export interface StoredCard {
+  vocabularyTarget?: string;
   id: string;
   mode: Modes;
   front?: string;

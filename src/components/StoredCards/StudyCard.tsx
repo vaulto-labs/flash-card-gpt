@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useEffect, useLayoutEffect, useRef, useState, useId } from 'react';
 import { FaVolumeUp, FaEyeSlash, FaRegImage, FaTimes, FaPlus, FaCopy, FaCheck, FaUndo, FaHandPointer, FaExternalLinkAlt } from 'react-icons/fa';
 import { StoredCard } from '../../store/reducers/cards';
@@ -391,7 +392,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
 
                     {/* Examples — green bullet like read mode, text auto-grows so nothing clips */}
                     <div>
-                        <div className="mb-2 text-[13px] font-semibold text-gray-500">Examples</div>
+                        <div className="mb-2 text-[13px] font-semibold text-gray-500">{tr('Examples','Примеры')}</div>
                         <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                             {rawExamples.map(([text, tr], index) => (
                                 <li key={index} className="flex items-start gap-2.5">
@@ -427,7 +428,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                             className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-control border border-dashed border-accent-border bg-white px-2.5 py-2 text-[13px] font-medium text-accent transition-colors hover:bg-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         >
                             <FaPlus size={11} />
-                            Add example
+                            {tr('Add example','Добавить пример')}
                         </button>
                     </div>
 
@@ -435,7 +436,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                         instead of splitting the answer from its examples. */}
                     <div className="mt-3 min-w-0 overflow-hidden rounded-card border border-line/70 bg-white p-3">
                         <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-400">
-                            Grammar
+                            {tr('Grammar','Грамматика')}
                         </div>
                         <GrammarCard
                             content={card.linguisticInfo || ''}
@@ -505,7 +506,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                         )}
                         <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-muted px-3 py-1 text-[11px] font-semibold text-gray-500">
                             <FaHandPointer size={10} className="shrink-0" />
-                            Tap to reveal answer
+                            {tr('Tap to reveal answer','Нажмите, чтобы открыть ответ')}
                         </span>
                     </div>
                 </div>
@@ -562,7 +563,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                                         onClick={(e) => { e.stopPropagation(); setImageHidden(false); }}
                                         className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[12px] font-medium text-gray-500 shadow-control"
                                     >
-                                        <FaRegImage size={11} /> Show image
+                                        <FaRegImage size={11} /> {tr("Show image","Показать картинку")}
                                     </button>
                                 ) : (
                                     <button
@@ -627,7 +628,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                                 onClick={(e) => e.stopPropagation()}
                                 onDoubleClick={(e) => { e.stopPropagation(); setFlipped(false); }}
                             >
-                                <div className="mb-2 text-[13px] font-semibold text-gray-500">Examples</div>
+                                <div className="mb-2 text-[13px] font-semibold text-gray-500">{tr('Examples','Примеры')}</div>
                                 <ul className="m-0 flex list-none flex-col gap-3 p-0">
                                     {examples.slice(0, 1).map(renderExample)}
                                 </ul>
@@ -644,8 +645,8 @@ const StudyCard: React.FC<StudyCardProps> = ({
                                     className="flex w-full items-center justify-between gap-2 rounded-control px-2 py-2 text-left text-[13px] font-medium text-gray-500 transition-colors hover:bg-white/60 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                     <span>{[
-                                        examples.length > 1 ? `${examples.length - 1} more ${examples.length === 2 ? 'example' : 'examples'}` : '',
-                                        hasGrammar ? 'Grammar' : '',
+                                        examples.length > 1 ? tr(`${examples.length - 1} more ${examples.length === 2 ? 'example' : 'examples'}`,`Ещё примеров: ${examples.length - 1}`) : '',
+                                        hasGrammar ? tr('Grammar','Грамматика') : '',
                                     ].filter(Boolean).join(' · ')}</span>
                                     <span aria-hidden="true">{detailsExpanded ? '−' : '+'}</span>
                                 </button>
@@ -662,7 +663,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                                             onDoubleClick={(e) => { e.stopPropagation(); setFlipped(false); }}
                                         >
                                             <div className="border-b border-line/60 bg-surface-muted/60 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-gray-400">
-                                                Grammar
+                                                {tr('Grammar','Грамматика')}
                                             </div>
                                             <GrammarCard content={card.linguisticInfo || ''} />
                                         </div>
@@ -680,7 +681,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
                     <div className="flex shrink-0 justify-center border-t border-ok-border/60 bg-white/50 py-2">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-ok-border bg-white/80 px-3 py-1 text-[11px] font-semibold text-ok-strong">
                             <FaUndo size={9} className="shrink-0" />
-                            Tap to go back
+                            {tr('Tap to go back','Нажмите, чтобы вернуться')}
                         </span>
                     </div>
                 </div>

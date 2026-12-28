@@ -1,3 +1,4 @@
+import {tr} from '../services/vocabulary';
 import {StudySettings} from './StudyTools';
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -28,19 +29,19 @@ const Settings: React.FC<SettingsProps> = ({ popup = false }) => {
     >
       <div className="flex flex-col gap-4">
         <StudySettings />
-        <SettingsGroup caption="Advanced · your own AI key">
+        <SettingsGroup caption={tr('Advanced · your own AI key','Дополнительно · свой ключ')}>
           <OpenAIKeyRow />
         </SettingsGroup>
 
-        <SettingsGroup caption="Card generation">
+        <SettingsGroup caption={tr('Card generation','Создание карточек')}>
           <CardGenerationRows />
         </SettingsGroup>
 
-        <SettingsGroup caption="Where cards go">
+        <SettingsGroup caption={tr('Where cards go','Куда сохранять')}>
           <AnkiRow />
           {isLoggedIn && (
             <SettingsRow
-              label="Cloud sync"
+              label={tr('Cloud sync','Синхронизация')}
               control={
                 <Switch
                   checked={autoSaveToServer}

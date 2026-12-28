@@ -1,3 +1,4 @@
+import {tr,existingWord} from '../services/vocabulary';
 import {completed, track} from '../services/productEvents';
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -2078,6 +2079,8 @@ const CreateCard: React.FC<CreateCardProps> = () => {
             notifyMissingApiKey();
             return;
         }
+        const duplicate = existingWord(tabAware.storedCards,currentText,translateToLanguage);
+        if (duplicate && !window.confirm(tr('Already saved. Create a different meaning?', 'Это слово уже есть. Создать карточку для другого значения?'))) return;
         const preparationIdentity = () => JSON.stringify([
             detectionKeyFor(textInputValueRef.current), composerLanguageSettingsRef.current,
         ]);

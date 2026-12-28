@@ -1,3 +1,4 @@
+import {tr} from '../services/vocabulary';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../store';
@@ -118,13 +119,13 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
       return 'Your Vaulto Cards account is ready. Completing sign-in now.';
     }
     return mode === 'signin'
-      ? 'Sign in to back up and sync your cards.'
-      : 'Create an account so your cards are never lost.';
+      ? tr('Sign in to back up and sync your cards.','Войдите для синхронизации карточек.')
+      : tr('Create an account so your cards are never lost.','Создайте аккаунт для резервных копий карточек.');
   }, [isSignedIn, mode, verificationState]);
 
   const heading = useMemo(() => {
     if (isSignedIn) {
-      return 'Account';
+      return tr('Account','Профиль');
     }
     if (verificationState === 'waiting') {
       return 'Check your inbox';
@@ -132,7 +133,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
     if (verificationState === 'verified') {
       return 'Email verified';
     }
-    return mode === 'signin' ? 'Welcome back' : 'Create account';
+    return mode === 'signin' ? tr('Welcome back','С возвращением') : tr('Create account','Регистрация');
   }, [isSignedIn, mode, verificationState]);
 
   const accountOverview = useMemo(() => {
@@ -459,7 +460,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
             <div className="flex flex-col gap-3">
               <div>
                 <label className={FIELD_LABEL_CLASS} htmlFor="auth-email">
-                  Email
+                  {tr('Email','Почта')}
                 </label>
                 <input
                   id="auth-email"
@@ -474,7 +475,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
 
               <div>
                 <label className={FIELD_LABEL_CLASS} htmlFor="auth-password">
-                  Password
+                  {tr('Password','Пароль')}
                 </label>
                 <div className="relative">
                   <input
@@ -483,7 +484,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && submitForm()}
-                    placeholder="Enter your password"
+                    placeholder={tr('Enter your password','Введите пароль')}
                     className={`${INPUT_CLASS} pr-14`}
                   />
                   <button
@@ -491,7 +492,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                     onClick={() => setShowPassword((prev) => !prev)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded-control px-1.5 py-1 text-[12px] font-semibold text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    {showPassword ? tr('Hide','Скрыть') : tr('Show','Показать')}
                   </button>
                 </div>
               </div>
@@ -499,7 +500,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
               {mode === 'signup' && (
                 <div>
                   <label className={FIELD_LABEL_CLASS} htmlFor="auth-confirm">
-                    Confirm password
+                    {tr('Confirm password','Повторите пароль')}
                   </label>
                   <input
                     id="auth-confirm"
@@ -507,7 +508,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && submitForm()}
-                    placeholder="Repeat password"
+                    placeholder={tr('Repeat password','Повторите пароль')}
                     className={INPUT_CLASS}
                   />
                 </div>
@@ -524,18 +525,18 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                 {isBusy ? (
                   <>
                     <Loader type="spinner" size="small" inline color="#FFFFFF" />
-                    Please wait…
+                    {tr('Please wait…','Подождите…')}
                   </>
                 ) : mode === 'signin' ? (
-                  'Sign in'
+                  tr('Sign in','Войти')
                 ) : (
-                  'Sign up'
+                  tr('Sign up','Регистрация')
                 )}
               </Button>
 
               <div className="my-1 flex items-center gap-2">
                 <span className="h-px flex-1 bg-line" />
-                <span className="text-[12px] text-gray-400">or continue with</span>
+                <span className="text-[12px] text-gray-400">{tr('or continue with','или')}</span>
                 <span className="h-px flex-1 bg-line" />
               </div>
 
@@ -546,7 +547,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                 onClick={handleGoogleSignIn}
                 disabled={isBusy}
               >
-                Continue with Google
+                {tr('Continue with Google','Войти через Google')}
               </Button>
             </div>
 
@@ -564,7 +565,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
             <div className="mt-4 text-center text-[13px] text-gray-500">
               {mode === 'signin' ? (
                 <>
-                  Don&apos;t have an account?{' '}
+                  {tr("Don't have an account?",'Нет аккаунта?')}{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -575,12 +576,12 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                     }}
                     className="font-semibold text-accent transition-colors hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-control"
                   >
-                    Sign up
+                    {tr('Sign up','Регистрация')}
                   </button>
                 </>
               ) : (
                 <>
-                  Already have an account?{' '}
+                  {tr('Already have an account?','Уже есть аккаунт?')}{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -591,7 +592,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ onBackClick }) => {
                     }}
                     className="font-semibold text-accent transition-colors hover:text-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-control"
                   >
-                    Sign in
+                    {tr('Sign in','Войти')}
                   </button>
                 </>
               )}

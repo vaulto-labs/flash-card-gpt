@@ -1,3 +1,4 @@
+import './inline';
 /**
  * Page-side bridge for the side panel.
  *

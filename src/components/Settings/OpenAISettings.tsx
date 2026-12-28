@@ -1,3 +1,4 @@
+import {tr} from '../../services/vocabulary';
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../store';
@@ -55,9 +56,9 @@ const OpenAIKeyRow: React.FC = () => {
 
     return (
         <SettingsRow
-            label="OpenAI key"
-            value={openAiKey ? `••••${openAiKey.slice(-4)}` : 'Not set'}
-            defaultOpen={!openAiKey}
+            label={tr('OpenAI key','Ключ OpenAI')}
+            value={openAiKey ? `••••${openAiKey.slice(-4)}` : tr('Not set','Не задан')}
+            defaultOpen={false}
         >
             <div className="flex flex-col gap-2">
                 <Input
@@ -86,7 +87,7 @@ const OpenAIKeyRow: React.FC = () => {
                 </p>
                 <div>
                     <Button size="sm" onClick={testConnection} disabled={testing}>
-                        {testing ? 'Testing…' : 'Test connection'}
+                        {testing ? tr('Testing…','Проверяем…') : tr('Test connection','Проверить подключение')}
                     </Button>
                 </div>
                 <TestResult outcome={result} />

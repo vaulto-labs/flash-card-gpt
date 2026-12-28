@@ -2,6 +2,9 @@ Remember the words you meet while reading.
 
 Vaulto turns a selected word or phrase on a web page into a vocabulary flashcard with a translation and usage examples. Save it, practise recalling it in your browser, or export it to Anki.
 
+TRANSLATE WITHOUT LEAVING THE PAGE
+Open Vaulto once to set your translation language. Highlight a word on a web page, then choose Translate to preview it or Save to add it directly. Either action sends the selected text to Vaulto and uses one free card. Saving that preview costs nothing extra. If the word is already saved, Vaulto shows its translation locally. Turn off the selection popup in Settings at any time.
+
 BUILD A VOCABULARY QUEUE AS YOU READ
 Select a word and press Alt+Shift+Q to queue it locally. In the free editor, press Enter on the preview to save and move to the next word. The toolbar badge shows how many cards are due. Settings let you opt into evening reminders and Quick Save. Quick Save sends selected text to Vaulto and uses a free card without showing a preview.
 
@@ -31,5 +34,5 @@ SUPPORTED CONTENT
 Vaulto is currently designed for language vocabulary: words and phrases, rather than general exam-question generation. Direct selection in Chrome's built-in PDF viewer, browser/system pages and some restricted pages is not supported. You can paste a word or phrase into the composer instead.
 
 HELP
-Setup and usage: https://github.com/dirusanov/flash-card-gpt#usage
-Report a problem: https://github.com/dirusanov/flash-card-gpt/issues
+Setup and usage: https://github.com/vaulto-labs/flash-card-gpt#usage
+Report a problem: https://github.com/vaulto-labs/flash-card-gpt/issues
