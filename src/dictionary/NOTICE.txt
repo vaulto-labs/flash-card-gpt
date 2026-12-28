@@ -17,3 +17,22 @@ Changes by Vaulto: extracted translation pairs, normalized case, spacing
 and stress marks, merged entries and retained up to three short translations
 per headword. Definitions, examples and pronunciation omitted. This license
 applies to the independent dictionary data. No endorsement is implied.
+
+5.7 additions · English ↔ German, French, Spanish, Portuguese and Japanese.
+Same Wiktionary and WikDict attribution, CC BY-SA 4.0 and modifications as above.
+Source: https://download.wikdict.com/dictionaries/tei/no-infl/ (2026-12-07)
+Run scripts/build-multilingual.py with a directory of the following TEI files.
+Each line lists the file stem, output word count and source SHA-256:
+eng-deu 62890 493bb564f3c3a522acc6785b4ad098f64789d0cab1999964479c4c5fd6543560
+deu-eng 70500 e10c31c6ab3a9c7b97406e85070862912cead3d883c70266463a0826e628378b
+eng-fra 64846 b25ae14711b22ff676182f8348c8596402453804f59442263c6a6fcc67dcc8cb
+fra-eng 94908 1bcb5fb7e689ef3cd2ee16c3d5fe6cb5bfaf7dbda981b676dfff0282ea2e1aa2
+eng-jpn 37895 d7b11e65300c67297a76168ef59e2336eb1b35571406d8657a454a1d454cd4ca
+jpn-eng 13047 9d82130107616c901f26ab44e0f902a71cd8f530658e12f2b4f4ef921979867a
+eng-spa 59071 1623c7285b00b3deb96c8154808558ba57b5f9203fed7058a6efb2153e73c580
+spa-eng 21136 5cea83e5f9ef9ce230ba709dc978dc613d0cab0277bcc3c070542c85aab93b4b
+eng-por 50321 6afa263dc3393a85010cfab0ba327c7092ed6c7af7f9e2bb7e67ca8ccaab2e00
+por-eng 12223 6db7d27e2eabc2f424d95198e8c45961d56b4bd7b5359e6850b2010f4dbea51e
+Missing non-English headwords supplemented by reversing translation pairs.
+Headword counts above refer to direct entries before this step.
+Manual edits prioritize common verb and beginner senses. Run this conversion after build-dictionary.py.

@@ -374,16 +374,17 @@ async function measuredCapture(draft) {
   }
 }
 
-async function inlineAction(action, text, menuConfig=null) {
+async function inlineAction(action, text, menuConfig=null, extra={}) {
+  const {source,custom,context}=extra;
   const settings = await chrome.storage.local.get(['inlineDisabled','inlineConfig']);
   const inlineConfig=menuConfig || settings.inlineConfig;
   if (settings.inlineDisabled && !menuConfig) return {off:true};
-  if (!inlineConfig && !['lookup','dictionary'].includes(action)) return {setup:true};
+  if (!inlineConfig && !['lookup','dictionary','custom'].includes(action)) return {setup:true};
   const {target, installation} = inlineConfig || {target:getDefaultTranslationLanguage()};
   const duplicate = existingWord(await readStoredCardsSnapshot(), text, target);
   if (duplicate) return {saved:true, duplicate:true, translation:duplicate.translation};
-  if (action === 'dictionary') {
-    const translation = await dictionaryHint(text,target);
+  if (action === 'dictionary' || action==='custom') {
+    const translation = action==='custom' ? custom : await dictionaryHint(text,target,source);
     if (!translation) return {error:'missing'};
     const card=dictionaryCard(text,translation,target);
     const {id}=card;
@@ -391,11 +392,12 @@ async function inlineAction(action, text, menuConfig=null) {
       const cards = await readStoredCardsSnapshot();
       const prior=existingWord(cards,text,target);
       if (prior) return prior;
-      cards.push({...card,syncPending:true});
+      cards.push({...card,...context,syncPending:true});
       await writeStoredCardsSnapshot(cards);
     });
     if (duplicate) return {saved:true,duplicate:true,translation:duplicate.translation};
     saved(id);
+    if(context)track('youtube_saved');
     await chrome.storage.local.set({lastQuickSave:{id}});
     return {saved:true,translation};
   }
@@ -404,7 +406,10 @@ async function inlineAction(action, text, menuConfig=null) {
   let draft = drafts.find(d => d.text === text && d.target === target);
   if (action === 'lookup') {
     const translation=draft?.result?.card.translation;
-    return {target,translation,hint:translation?'':await dictionaryHint(text,target)};
+    const hint=translation?'':await dictionaryHint(text,target,source);
+    if(hint)track('dictionary_hit');
+    if(context)track('youtube_lookup');
+    return {target,translation,hint};
   }
   const pendingKey='inlinePending';
   const pending=(await chrome.storage.local.get(pendingKey))[pendingKey] || [];
@@ -441,12 +446,13 @@ async function inlineAction(action, text, menuConfig=null) {
     const cards = await readStoredCardsSnapshot();
     const prior = existingWord(cards,text,target);
     if (prior) return prior;
-    cards.push({...card,id:draft.id,vocabularyTarget:target,syncPending:true});
+    cards.push({...card,...context,id:draft.id,vocabularyTarget:target,syncPending:true});
     await writeStoredCardsSnapshot(cards);
     return null;
   });
   if (!stored) {
     saved(draft.id);
+    if(context)track("youtube_saved");
     if (draft.result.mediaRequest && !card.wordAudio) void attachAudio(draft).catch(()=>{});
   }
   await chrome.storage.local.set({lastQuickSave:{id:draft.id,remaining},[pendingKey]:pending.filter(p=>p!==previous)});
@@ -476,8 +482,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({});
       return;
     }
-    if (!['lookup','preview','save','commit','dictionary'].includes(action)) return;
-    const task = () => inlineAction(action,msg.text);
+    if (!['lookup','preview','save','commit','dictionary','custom'].includes(action)) return;
+    const source=typeof msg.source==='string' && /^[a-z]{2,3}$/.test(msg.source)?msg.source:undefined;
+    const custom=typeof msg.custom==='string'?msg.custom.trim().slice(0,400):'';
+    let context;
+    if(msg.context && sender.url && typeof msg.context.sentence==='string'){
+      const origin=new URL(sender.url);
+      const video=origin.searchParams.get('v');
+      const time=msg.context.time;
+      if(/(^|\.)youtube\.com$/.test(origin.hostname) && /^[a-zA-Z0-9_-]{11}$/.test(video||'') &&
+          Number.isSafeInteger(time) && time>=0 && time<864000) {
+        context={sentence:msg.context.sentence.slice(0,400),
+          sourceUrl:'https://www.youtube.com/watch?v='+video+'&t='+time+'s',
+          sourceTitle:'YouTube · '+Math.floor(time/60)+':'+String(time%60).padStart(2,'0')};
+      }
+    }
+    const task = () => inlineAction(action,msg.text,null,{source,custom,context});
     (action === 'lookup' ? task() : navigator.locks.request('vaulto-quick-save',task))
       .then(sendResponse, e=>sendResponse({error:e.code || 'failed'}));
     return true;

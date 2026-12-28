@@ -195,15 +195,17 @@ const QuickStart: React.FC = () => {
     const inputProblem = findInputProblem(state.text, state.source, detected || state.pageLanguage || null, target, state.detected);
     const blockingProblem = inputProblem && (inputProblem.kind === 'not_vocabulary' || inputProblem.certain);
     const duplicate = existingWord(tab.storedCards,state.text,target);
+    const [ownTranslation,setOwnTranslation]=useState('');
+    useEffect(()=>setOwnTranslation(''),[state.text,target]);
     const [hint,setHint]=useState('');
     useEffect(()=>{
         let active=true;
         setHint('');
         const timer=setTimeout(()=>{
-            if (!duplicate && state.text.trim()) void dictionaryHint(state.text,target).then(v=>{if(active)setHint(v)});
+            if (!duplicate && state.text.trim()) void dictionaryHint(state.text,target,state.source || state.pageLanguage || state.detected || detected).then(v=>{if(active)setHint(v)});
         },100);
         return ()=>{active=false;clearTimeout(timer)};
-    },[state.text,target,duplicate]);
+    },[state.text,target,duplicate,state.source,state.pageLanguage,detected]);
     const [allowAnother,setAllowAnother] = useState(false);
     useEffect(()=>setAllowAnother(false),[state.text,target]);
     useEffect(()=>{
@@ -437,6 +439,13 @@ const QuickStart: React.FC = () => {
         ? tr(`${status.remaining} of ${status.limit} free cards left`,`Бесплатно: осталось ${status.remaining} из ${status.limit}`)
         : null;
 
+    const saveFree = (value:string)=>{
+        if(!state.text.trim() || !value.trim() || saving || duplicate || busy) return;
+        const card=dictionaryCard(state.text.trim(),value.trim(),target);
+        update({draft:{...card,...originOf(state)},step:'result',saved:false,imageNotice:''});
+        void save();
+    };
+
     if (state.step === 'done' && draft) {
         return (
             <div className="flex h-full flex-col bg-white">
@@ -519,12 +528,12 @@ const QuickStart: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => {
-                                    const text = target === 'en' ? 'sobremesa' : 'resilience';
+                                    const text = target === 'en' ? 'casa' : 'beautiful';
                                     update({ text, ...NO_ORIGIN, source: null, detected: target === 'en' ? 'es' : 'en' });
                                 }}
                                 className="mt-2 rounded-full border border-accent-border bg-accent-subtle px-3 py-1 text-xs font-medium text-accent hover:bg-accent-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             >
-                                {tr('Try','Например')} “{target === 'en' ? 'sobremesa' : 'resilience'}”
+                                {tr('Try','Например')} “{target === 'en' ? 'casa' : 'beautiful'}”
                             </button>
                         </div>
                     )}
@@ -582,15 +591,21 @@ const QuickStart: React.FC = () => {
                                 });
                             }}
                             onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void generate(); }
+                                if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    if(hint) saveFree(hint);
+                                    else if(ownTranslation.trim()) saveFree(ownTranslation);
+                                }
                             }}
+                            hint={hint?tr('Enter to save free','Enter — сохранить бесплатно'):tr('Select a word or type it here','Выделите слово или введите его здесь')}
                             placeholder={tr('Word or phrase','Слово или фраза')}
                         />
                     )}
 
                     {!busy && (
-                        <div className="shrink-0 rounded-card border border-line bg-surface-muted px-3 py-2 text-xs">
-                            <div className="flex flex-wrap items-center gap-3">
+                        <details className="shrink-0 rounded-card border border-line bg-surface-muted px-3 py-2 text-xs">
+                            <summary className="cursor-pointer font-medium">{tr('AI options · image and audio','Настройки ИИ · картинка и озвучка')}</summary>
+                            <div className="mt-2 flex flex-wrap items-center gap-3">
                                 <label className="inline-flex items-center gap-1.5 text-gray-700">
                                     <input type="checkbox" checked={Boolean(status?.imagesAvailable && state.includeImage)}
                                         disabled={!status?.imagesAvailable}
@@ -610,7 +625,7 @@ const QuickStart: React.FC = () => {
                                     {tr('Set up images','Настроить картинки')}
                                 </button>
                             )}
-                        </div>
+                        </details>
                     )}
 
                     {!busy && !state.text.trim() && (
@@ -641,13 +656,16 @@ const QuickStart: React.FC = () => {
                 <div className="mx-auto flex w-full max-w-[340px] flex-col gap-1.5">
                     {hint && !busy && !duplicate && <p role="status" className="m-0 text-sm font-medium text-accent">
                         {tr('Offline dictionary','Словарь офлайн')} · {hint}
-                        <button type="button" className="block py-1 text-xs font-semibold" disabled={saving}
-                            onClick={()=>{
-                                const text=state.text.trim();
-                                update({draft:dictionaryCard(text,hint,target),step:'result',saved:false,imageNotice:''});
-                                void save();
-                            }}>{tr('Save free','Сохранить бесплатно')}</button>
+                        <button type="button" className="mt-1 block w-full rounded-control bg-accent px-2 py-2 text-sm font-semibold text-white" disabled={saving}
+                            onClick={()=>saveFree(hint)}>{tr('Save free','Сохранить бесплатно')}</button>
                     </p>}
+                    {!busy && !hint && !duplicate && state.text.trim() && <details key={target+state.text} className="text-xs text-accent">
+                      <summary className="cursor-pointer py-1">{tr('Free translation','Бесплатный перевод')}</summary>
+                      <a target="_blank" rel="noreferrer" href={'https://translate.google.com/?'+new URLSearchParams({sl:state.source||'auto',tl:target,text:state.text,op:'translate'})}>Google Translate ↗</a>
+                      <div className="flex gap-2 py-1"><input className="min-w-0 flex-1 rounded border p-2 text-gray-900" dir="auto" maxLength={400}
+                        placeholder={tr('Your translation','Свой перевод')} value={ownTranslation} onChange={e=>setOwnTranslation(e.target.value)} />
+                      <button type="button" disabled={saving||!ownTranslation.trim()} onClick={()=>saveFree(ownTranslation)}>{tr('Save free','Сохранить бесплатно')}</button></div>
+                    </details>}
                     {!busy && state.text.trim() && <button type="button"
                         className="text-xs font-medium text-accent py-1"
                         onClick={async () => {
@@ -660,10 +678,10 @@ const QuickStart: React.FC = () => {
                         <strong>{tr('Already saved','Уже сохранено')}</strong> · {duplicate.translation}
                         <label className="mt-2 block"><input type="checkbox" checked={allowAnother} onChange={e=>setAllowAnother(e.target.checked)} /> {tr('Create another meaning','Создать для другого значения')}</label>
                     </div>}
-                    <Button variant="primary" size="lg" fullWidth disabled={!canCreate} onClick={() => void generate()}>
+                    <Button variant={hint ? "secondary" : "primary"} size="lg" fullWidth disabled={!canCreate} onClick={() => void generate()}>
                         {busy ? tr('Creating…','Создаём…') : waitingToRetry
                             ? `Try again in ${retrySeconds >= 3600 ? `${Math.ceil(retrySeconds / 3600)}h` : retrySeconds >= 60 ? `${Math.ceil(retrySeconds / 60)}m` : `${retrySeconds}s`}`
-                            : tr('Create card','Создать карточку')}
+                            : hint ? tr('Create with AI','Создать с ИИ') : tr('Create AI card','Создать ИИ-карточку')}
                     </Button>
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
                         <span>{remainingLine ?? (status ? tr('Free cards unavailable','Карточки недоступны') : tr('Checking free cards…','Проверяем лимит…'))}</span>

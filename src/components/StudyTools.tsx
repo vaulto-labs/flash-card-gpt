@@ -12,6 +12,15 @@ import Switch from './ui/Switch';
 
 export function StudySettings() {
   const target = useSelector((s:RootState) => s.settings.translateToLanguage);
+  const [prefs,setPrefs]=useState<Record<string,boolean>>({});
+  const readingOption=(key:string,label:string,initial:boolean)=>(
+    <div className="flex items-center justify-between gap-2 py-1">{label}
+      <Switch label={label} checked={prefs[key]??initial} onChange={async v=>{
+        const value={...prefs,[key]:v};
+        await chrome.storage.local.set({readingPrefs:value});
+        setPrefs(value);
+      }}/>
+    </div>);
   const [inline,setInline] = useState(true);
   const [capture, setCapture] = useState(false);
   const [metrics, setMetrics] = useState(consentEnabled);
@@ -19,8 +28,9 @@ export function StudySettings() {
   const [error, setError] = useState('');
   const [daily, setDaily] = useState(true);
   useEffect(() => {
-    chrome.storage.local.get(['inlineDisabled','quickSave','studyReminder','vaulto_metrics_enabled']).then(v => {
+    chrome.storage.local.get(['readingPrefs','inlineDisabled','quickSave','studyReminder','vaulto_metrics_enabled']).then(v => {
       setInline(!v.inlineDisabled);
+      setPrefs(v.readingPrefs||{});
       setCapture(!!v.quickSave);
       setRemind(!!v.studyReminder);
       setDaily(v.vaulto_metrics_enabled !== false);
@@ -39,7 +49,17 @@ export function StudySettings() {
       <Switch label={tr('Selection popup','Окно перевода')} checked={inline} onChange={async v=>{
         await chrome.storage.local.set({inlineDisabled:!v}); setInline(v);
       }}/></div>
-    <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Free offline dictionary (EN ↔ RU). Open the YouTube transcript, then click Vaulto CC in the player. Alt/Option-click a word to translate. Only AI uses credits. Google Translate opens separately.', 'Офлайн-словарь EN ↔ RU без лимита. На YouTube откройте расшифровку и нажмите Vaulto CC в плеере. Для перевода нажмите Alt/Option и кликните по слову. Лимит расходует только ИИ. Google Переводчик открывается отдельно.')}</p>
+    {inline && <>
+      <p className="my-2 text-xs text-gray-500">{tr('Select a word. Alt+Enter saves a free translation. Offline: EN ↔ RU, ES, DE, FR, PT, JA.','Выделите слово. Alt+Enter сохранит бесплатный перевод. Офлайн: EN ↔ RU, ES, DE, FR, PT, JA.')}</p>
+      {readingOption('hover',tr('Translate on hover','Перевод при наведении'),false)}
+      <details className="my-2">
+        <summary className="cursor-pointer font-semibold">YouTube</summary>
+        <p className="my-2 text-xs text-gray-500">{tr('Open the transcript to use Vaulto CC. Saved cards include the subtitle and a link to the video.','Откройте расшифровку для Vaulto CC. Карточка сохранит строку субтитров и ссылку на момент видео.')}</p>
+        {readingOption('subtitleHover',tr('Hover over subtitles','Перевод при наведении на субтитры'),true)}
+        {readingOption('pause',tr('Pause while translating','Пауза на время перевода'),true)}
+        {readingOption('autoCC',tr('Enable Vaulto CC with transcript','Включать Vaulto CC с расшифровкой'),false)}
+      </details>
+    </>}
     <div className="flex items-center justify-between">{tr('Quick save from page','Сохранение из меню')}
       <Switch label={tr('Quick save from page','Сохранение из меню')} checked={capture} onChange={async v=>{
         if (v) await chrome.storage.local.set({quickSave:{target,installation:installationId()}});
@@ -55,7 +75,7 @@ export function StudySettings() {
     <p className="mb-3 mt-1 text-xs text-gray-500">{tr('Sends the day and extension version once per day.','Раз в день отправляются дата и версия расширения.')}</p>
     <div className="flex items-center justify-between">{tr('Share usage counts','Статистика функций')}
       <Switch label={tr('Share usage counts','Статистика функций')} checked={metrics} onChange={v=>{setConsent(v);setMetrics(v);}} /></div>
-    <p className="mb-0 mt-1 text-xs text-gray-500">{tr('Optional. Sends event names for opens, returns, generation times, errors, saves, exports and reviews. No words, page URLs or account IDs.','Отправляются события открытия, возврата, времени генерации, ошибок, сохранения, экспорта и повторения. Без слов, адресов страниц и аккаунтов.')}</p>
+    <p className="mb-0 mt-1 text-xs text-gray-500">{tr('Optional. Sends event names for opens, returns, dictionary matches, YouTube lookups and saves, generation times, errors, saves, exports and reviews. No words, page URLs or account IDs.','Отправляются события открытия, возврата, словарных совпадений, переводов и сохранений из YouTube, времени генерации, ошибок, сохранения, экспорта и повторения. Без слов, адресов страниц и аккаунтов.')}</p>
   </div>;
 }
 

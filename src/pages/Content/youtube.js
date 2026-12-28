@@ -1,5 +1,5 @@
 // Read only the transcript the viewer has opened. No caption requests or storage.
-export function installCaptions(enabled) {
+export function installCaptions(enabled,auto) {
   let cleanup, player, video, url;
   function reset() {
     cleanup?.();
@@ -73,7 +73,10 @@ export function installCaptions(enabled) {
         if(next.length) rows=next.sort((a,b)=>a.start-b.start);
       }
       draw();
-      if(rows.length && !control.isConnected) root.append(box,control);
+      if(rows.length && !control.isConnected) {
+        root.append(box,control);
+        if(auto() && !active)toggle();
+      }
     }
     const events=['timeupdate','seeked','seeking','ended','play','pause'];
     for(const name of events) media.addEventListener(name,draw);

@@ -39,7 +39,7 @@ if(!live) await sw.evaluate(()=>{
    if(!String(url).includes('/trial/cards'))return orig(url,opts);
    const body=JSON.parse(opts.body);
    self.requests.push({...body,url:String(url)});
-   if(body.text==='offline')throw Error('offline');
+   if(body.text==='offlinefixture')throw Error('offline');
    return Response.json({remaining:20-self.requests.length,card:{media_pending:true,source_language:'en',translation:body.text==='waterfall'?'водопад':'фруктовый сад',examples:[{text:'An example',translation:'Пример'}]}});
  };
 });
@@ -54,7 +54,7 @@ await panel.screenshot({path:'/tmp/first55.png'});
 await panel.getByPlaceholder('Слово или фраза').fill('waterfall');
 await panel.getByText(/Словарь офлайн · водопад/).waitFor();
 await panel.getByPlaceholder('Слово или фраза').fill('');
-await ctx.route('https://reading.test/**',r=>r.fulfill({contentType:'text/html',body:'<p>waterfall</p><p>WATERFALL</p><p>orchard</p><p contenteditable>private</p><p>offline</p><style>p{font:25px Arial;margin:32px}</style>'}));
+await ctx.route('https://reading.test/**',r=>r.fulfill({contentType:'text/html',body:'<p>waterfall</p><p>WATERFALL</p><p>orchard</p><p contenteditable>private</p><p>offlinefixture</p><style>p{font:25px Arial;margin:32px}</style>'}));
 const cdp=await ctx.newCDPSession(p);
 const tree=async()=> (await cdp.send('Accessibility.getFullAXTree')).nodes;
 async function find(re){
@@ -96,7 +96,7 @@ await select(1);await find(/Уже в карточках/);
 await p.screenshot({path:'/tmp/duplicate55.png'});
 assert.equal((await cards()).length,1);
 await p.keyboard.press('Escape');await select(2);
-const saveStart=Date.now();await click(/Сохранить с ИИ/);await find(/Сохранено/);
+const saveStart=Date.now();await click(/Пример с ИИ/);await find(/предпросмотр/i);await click(/Сохранить/);await find(/Сохранено/);
 console.log('save ms',Date.now()-saveStart);
 if(live) {
  const ids=await sw.evaluate(()=>self.testIds);
@@ -125,9 +125,9 @@ assert((await cards()).every(c=>c.wordAudio));
 await panel.bringToFront();await panel.reload();await pause(1100);
 await panel.getByPlaceholder('Слово или фраза').fill(' Waterfall ');
 await panel.getByText('Уже сохранено',{exact:true}).waitFor();
-assert(await panel.getByText('Создать карточку',{exact:true}).isDisabled());
+assert(await panel.getByText('Создать ИИ-карточку',{exact:true}).isDisabled());
 await panel.getByText('Создать для другого значения').click();
-assert(await panel.getByText('Создать карточку',{exact:true}).isEnabled());
+assert(await panel.getByText('Создать ИИ-карточку',{exact:true}).isEnabled());
 await panel.getByText('Карточки',{exact:true}).first().click();await pause(700);
 console.log('library',await panel.innerText('body'));
 await panel.screenshot({path:'/tmp/library55.png'});

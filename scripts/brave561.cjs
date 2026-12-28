@@ -33,7 +33,7 @@ await sw.evaluate(()=>{self.aiCalls=0;const orig=fetch; self.fetch=(url,opts)=>{
  return orig(url,opts);
 }});
 await panel.getByPlaceholder('Слово или фраза').fill('waterfall');
-await panel.getByText('Сохранить бесплатно').click();await pause(800);
+await panel.getByRole('button',{name:'Сохранить бесплатно',exact:true}).click();await pause(800);
 assert.equal((await cards())[0].text,'waterfall');assert.equal(await sw.evaluate(()=>self.aiCalls),0);
 console.log('PASS panel');
 await p.setViewportSize({width:1280,height:850});await p.bringToFront();

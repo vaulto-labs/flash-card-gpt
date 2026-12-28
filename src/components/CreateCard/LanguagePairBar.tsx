@@ -116,7 +116,7 @@ const LanguagePairBar: React.FC<LanguagePairBarProps> = ({
             <LanguagePicker
                 open={picker === 'source'}
                 onClose={() => setPicker(null)}
-                title="Language of your text"
+                title={tr('Language of your text','Язык текста')}
                 selectedCode={sourceCode}
                 onSelect={onSourceChange}
                 allowAutoDetect
@@ -126,7 +126,7 @@ const LanguagePairBar: React.FC<LanguagePairBarProps> = ({
             <LanguagePicker
                 open={picker === 'target'}
                 onClose={() => setPicker(null)}
-                title="Translate into"
+                title={tr('Translate into','Язык перевода')}
                 selectedCode={targetCode}
                 onSelect={(code) => code && onTargetChange(code)}
             />

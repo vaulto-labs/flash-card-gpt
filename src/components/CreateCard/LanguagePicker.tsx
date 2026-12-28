@@ -1,7 +1,8 @@
+import {tr} from '../../services/vocabulary';
 import React, { useMemo, useState } from 'react';
 import { FaCheck, FaMagic, FaSearch, FaTimes } from 'react-icons/fa';
 import Modal from '../ui/Modal';
-import { LanguageOption, filterLanguages } from '../../data/languages';
+import { LanguageOption, filterLanguages, languageLabel } from '../../data/languages';
 
 interface LanguagePickerProps {
     open: boolean;
@@ -46,7 +47,7 @@ const LanguagePicker: React.FC<LanguagePickerProps> = ({
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search languages…"
+                        placeholder={tr('Search languages…','Поиск языка…')}
                         className="h-9 w-full rounded-control border border-line bg-surface-muted pl-9 pr-9 text-sm text-gray-800 transition-colors placeholder:text-gray-400 focus:border-accent focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent/20"
                     />
                     {search && (
@@ -98,7 +99,7 @@ const LanguagePicker: React.FC<LanguagePickerProps> = ({
 
                 {languages.length === 0 ? (
                     <p className="px-4 py-6 text-center text-sm text-gray-500">
-                        Nothing matches “{search}”
+                        {tr('No matches','Не найдено')} “{search}”
                     </p>
                 ) : (
                     languages.map((language) => {
@@ -123,9 +124,9 @@ const LanguagePicker: React.FC<LanguagePickerProps> = ({
                                     >
                                         {language.name}
                                     </span>
-                                    {language.englishName !== language.name && (
+                                    {languageLabel(language.code) !== language.name && (
                                         <span className="truncate text-xs text-gray-500">
-                                            {language.englishName}
+                                            {languageLabel(language.code)}
                                         </span>
                                     )}
                                 </span>

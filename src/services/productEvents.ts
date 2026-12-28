@@ -1,5 +1,5 @@
 // Only a closed event name leaves the device. No installation ID, content or URL.
-type EventName = 'extension_opened' | 'generation_started' | 'generation_completed'
+type EventName = 'youtube_saved' | 'youtube_lookup' | 'dictionary_hit' | 'first_card_saved' | 'fifth_card_saved' | 'extension_opened' | 'generation_started' | 'generation_completed'
   | 'generation_failed' | 'generation_cancelled' | 'generation_rejected' | 'card_saved'
   | 'second_card_created' | 'anki_exported' | 'file_exported' | 'review_completed'
   | 'trial_exhausted' | 'opted_in' | 'return_d1' | 'return_d7' | 'return_d30'
@@ -12,7 +12,7 @@ export const consentEnabled = () => {
   try { return localStorage.getItem(key) === 'yes'; } catch { return false; }
 };
 
-type Counters = {start:number; first?:string; returned?:number; recent?:string[]};
+type Counters = {saves?:number;start:number; first?:string; returned?:number; recent?:string[]};
 const lock = (fn:()=>Promise<void>) => navigator.locks.request(stateKey,fn).catch(()=>{});
 const send = (event:EventName) => {
   void fetch('https://api-cards.vaultonote.com/metrics/event', {
@@ -31,6 +31,9 @@ function count(events: EventName[], id?:string, visit=false) {
     if (id) {
       if (state.recent?.includes(id)) return;
       state.recent=[id,...(state.recent || [])].slice(0,100);
+      state.saves=(state.saves??(state.first==='done'?2:state.first?1:0))+1;
+      if(state.saves===1) events.push('first_card_saved');
+      if(state.saves===5) events.push('fifth_card_saved');
       if (!state.first) state.first=id;
       else if (state.first!==id && state.first!=='done') {
         state.first='done';
